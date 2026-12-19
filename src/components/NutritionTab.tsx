@@ -1,3 +1,4 @@
+import {customFood} from '../utils/customFood';
 import React, { useState } from 'react';
 import {
   Plus,
@@ -33,7 +34,8 @@ interface NutritionTabProps {
   allRecentMeals: MealEntry[]; // For 7-day trend
   onAddMealEntry: (entry: Omit<MealEntry, 'id' | 'createdAt'>) => Promise<void>;
   onDeleteMealEntry: (id: string) => Promise<void>;
-  onAddCustomFood: (food: Omit<FoodItem, 'id'>) => Promise<void>;
+  onRemoveCustomFood:(id:string)=>Promise<void>;
+  onAddCustomFood: (food: Omit<FoodItem, 'id'>) => Promise<FoodItem>;
 }
 
 export const NutritionTab: React.FC<NutritionTabProps> = ({
@@ -45,7 +47,7 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
   allRecentMeals,
   onAddMealEntry,
   onDeleteMealEntry,
-  onAddCustomFood
+  onRemoveCustomFood,onAddCustomFood
 }) => {
   const [showAddModal, setShowAddModal] = useState(quick === 'food');
   const [showCustomFoodModal, setShowCustomFoodModal] = useState(false);
@@ -63,7 +65,7 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
   const templates=userProfile.templates||[];
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
-  const closeFood = () => { setDraft([]);setPrep('');setShowAddModal(false); setQuery(''); setGramsInput(''); clearQuick?.(); };
+  const closeFood = () => { setNotice(''); setDraft([]);setPrep('');setShowAddModal(false); setQuery(''); setGramsInput(''); clearQuick?.(); };
   const favorites = userProfile.favoriteFoodIds || [];
   const normalize = (s:string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
   const matches = (q:string) => availableFoods.filter(f => normalize(f.name).includes(normalize(q.trim())));
@@ -77,14 +79,13 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
     try { await onRepeat(last); } finally { setBusy(false); }
   };
 
-  // Custom food states
-  const [customName, setCustomName] = useState('');
-  const [customCategory, setCustomCategory] = useState<'legume' | 'fructe' | 'proteine' | 'grasimi_sanatoase' | 'fermentate_fibre' | 'altele'>('proteine');
-  const [customCal, setCustomCal] = useState('150');
-  const [customProt, setCustomProt] = useState('20');
-  const [customCarbs, setCustomCarbs] = useState('0');
-  const [customFat, setCustomFat] = useState('5');
-  const [customFibre, setCustomFibre] = useState('0');
+  const [foodError,setFoodError]=useState('');
+  const [notice,setNotice]=useState('');
+  const own=availableFoods.filter(f=>f.isCustom).sort((a,b)=>a.name.localeCompare(b.name,'ro'));
+  const openCustom=()=>{setFoodError('');setNotice('');setShowCustomFoodModal(true)};
+  const pick=(f:FoodItem)=>{
+    setSelectedFoodId(f.id);setQuery('');setPrep('');setGramsInput('');setShowAddModal(true);
+  };
 
   // Fasting window timer states (16:8)
   const [lastMealTime, setLastMealTime] = useState('20:00');
@@ -127,30 +128,33 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
       source: food.sourceNote || 'Protocol 3.2 db',
       uncertainty:'Estimare din valorile alimentului selectat'
     };
-    if(more){setDraft([...draft,entry]);setGramsInput('');setQuery('');setPrep('');setSelectedFoodId('');return}
+    if(more){setDraft([...draft,entry]);setGramsInput('');setQuery('');setPrep('');setNotice('');setSelectedFoodId(availableFoods[0]?.id||'');return}
     await onRepeat([...draft,entry]);
     closeFood();
     } finally { setBusy(false); }
   };
 
-  const handleSaveCustomFood = async () => {
-    if (!customName.trim()) return;
-
-    await onAddCustomFood({
-      name: customName.trim(),
-      category: customCategory,
-      caloriesPer100g: parseFloat(customCal) || 0,
-      proteinPer100g: parseFloat(customProt) || 0,
-      carbsPer100g: parseFloat(customCarbs) || 0,
-      fatPer100g: parseFloat(customFat) || 0,
-      fibrePer100g: parseFloat(customFibre) || 0,
-      isStaple: false,
-      isCustom: true,
-      sourceNote: 'Aliment definit de utilizator'
-    });
-
-    setShowCustomFoodModal(false);
-    setCustomName('');
+  const handleSaveCustomFood = async (e:React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if(busy)return;
+    const data=new FormData(e.currentTarget);
+    const field=(k:string)=>String(data.get(k)??'');
+    let item:Omit<FoodItem,'id'>;
+    try{item=customFood(field('name'),['energy','protein','carbs','fat','fibre'].map(field))}
+    catch(error){setFoodError((error as Error).message);return}
+    const existing=own.find(f=>normalize(f.name.trim())===normalize(item.name));
+    if(existing){
+      setFoodError('Există deja un produs cu acest nume. Folosește-l din Produsele mele sau adaugă marca în denumire.');
+      return;
+    }
+    setBusy(true);
+    try{
+      const saved=await onAddCustomFood(item);
+      setShowCustomFoodModal(false);
+      pick(saved);
+      setNotice(saved.name+' a fost salvat în Produsele mele. Introdu cantitatea pentru jurnal.');
+    }catch{setFoodError('Salvarea locală a eșuat. Verifică spațiul disponibil și încearcă din nou.')}
+    finally{setBusy(false)}
   };
 
   // Group meals by type
@@ -238,6 +242,23 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
           </button>
         </div>
 
+        <div className="journalBox">
+          <button type="button" className="primary" onClick={openCustom}>+ Produs nou</button>
+          <details><summary>Produsele mele ({own.length})</summary>
+          {own.length===0&&<small>Produsele create aici rămân salvate pe acest dispozitiv.</small>}
+          {own.map(f=><div key={f.id} className="flex items-center justify-between">
+            <button onClick={()=>pick(f)}>{f.name} · {f.caloriesPer100g} kcal / 100 g</button>
+            <button aria-label={'Șterge '+f.name} disabled={busy} onClick={async()=>{
+              if(!confirm('Elimini '+f.name+' din lista ta? Mesele înregistrate rămân în jurnal.'))return;
+              setBusy(true);
+              try{
+                await onRemoveCustomFood(f.id);
+                if(selectedFoodId===f.id)setSelectedFoodId(availableFoods.find(a=>a.id!==f.id)?.id||'');
+                setNotice('Produs eliminat din listă.');
+              }catch{setNotice('Produsul nu a putut fi eliminat.')}finally{setBusy(false)}
+            }}>Șterge</button></div>)}</details>
+          {notice&&!showAddModal&&<p role="status">{notice}</p>}
+        </div>
         {last.length>0 && <button className="chip" disabled={busy} onClick={repeat}>Repetă ultima masă · {last[0].date} ({last.length})</button>}
         {/* 4 Macros Cards */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center pt-1 font-mono">
@@ -300,7 +321,7 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
         <div className="flex items-center justify-between text-xs font-semibold text-slate-300">
           <span>Alimente de bază Protocol 3.2 (Adăugare rapidă)</span>
           <button
-            onClick={() => setShowCustomFoodModal(true)}
+            onClick={openCustom}
             className="text-cyan-400 hover:text-cyan-300"
           >
             + Aliment propriu
@@ -489,7 +510,7 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
       </div>
 
       {/* Modal Adăugare Aliment */}
-      {showAddModal && (
+      {showAddModal && !showCustomFoodModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
           <div className="max-h-[88dvh] overflow-y-auto w-full max-w-sm rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-4 shadow-2xl">
             <h3 className="text-sm font-bold text-white uppercase tracking-wider">
@@ -514,12 +535,14 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
               <div>
                 <label className="text-slate-400 block mb-1">Aliment</label>
                 <input type="search" className="mb-2 w-full bg-slate-950 p-2 rounded-lg" aria-label="Caută aliment" placeholder="Caută aliment" value={query} onChange={e=>{
-                  setQuery(e.target.value); setSelectedFoodId(matches(e.target.value)[0]?.id || ''); setGramsInput('');
+                  setNotice('');setQuery(e.target.value); setSelectedFoodId(matches(e.target.value)[0]?.id || ''); setGramsInput('');
                 }}/>
-                {!selectedFoodId && <p role="status">Niciun rezultat</p>}
+                {query&&!matches(query).length&&<p role="status">Niciun rezultat pentru „{query}”</p>}
+                <button className="chip mb-2" onClick={openCustom}>+ Produs nou</button>
+                {notice&&<p role="status" className="text-emerald-300 mb-2">{notice}</p>}
                 <select
                   value={selectedFoodId}
-                  onChange={e => {setSelectedFoodId(e.target.value); setGramsInput("");}}
+                  onChange={e => {setNotice('');setSelectedFoodId(e.target.value); setGramsInput("");}}
                   className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white"
                 >
                   {matches(query).map(f => (
@@ -573,87 +596,24 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
         </div>
       )}
 
-      {/* Modal Aliment Propriu */}
-      {showCustomFoodModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-          <div className="max-h-[88dvh] overflow-y-auto w-full max-w-sm rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-4 shadow-2xl">
-            <h3 className="text-sm font-bold text-white uppercase tracking-wider">
-              Adaugă Aliment Personalizat
-            </h3>
-
-            <div className="space-y-2.5 text-xs">
-              <div>
-                <label className="text-slate-400 block mb-1">Denumire aliment</label>
-                <input
-                  type="text"
-                  value={customName}
-                  onChange={e => setCustomName(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white"
-                  placeholder="ex: Tofu bio marinat"
-                />
+      {showCustomFoodModal&&(
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 p-3">
+          <div role="dialog" aria-modal="true" aria-labelledby="product-heading" className="w-full max-w-sm">
+            <form className="journalBox" onSubmit={handleSaveCustomFood}>
+              <h3 id="product-heading">Produs nou</h3>
+              <small>Valori de pe etichetă pentru 100 g. Nutrienții lăsați necompletați se calculează ca zero.</small>
+              <label>Denumire produs *<input name="name" defaultValue={query.trim()} maxLength={120} placeholder="Produs și marcă" required/></label>
+              <div className="journalGrid">
+                {Object.entries({energy:'Energie (kcal) *',protein:'Proteine (g)',carbs:'Carbohidrați (g)',fat:'Grăsimi (g)',fibre:'Fibre (g)'}).map(([key,title])=>
+                  <label key={key}>{title}<input name={key} inputMode="decimal" placeholder="0" required={key==='energy'}/></label>)}
               </div>
-
-              <div className="grid grid-cols-2 gap-2 font-mono">
-                <div>
-                  <label className="text-slate-400 block mb-1 font-sans">Calorii / 100g</label>
-                  <input
-                    type="number"
-                    value={customCal}
-                    onChange={e => setCustomCal(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-white"
-                  />
-                </div>
-                <div>
-                  <label className="text-slate-400 block mb-1 font-sans">Proteină / 100g</label>
-                  <input
-                    type="number"
-                    step="0.1"
-                    value={customProt}
-                    onChange={e => setCustomProt(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-white"
-                  />
-                </div>
-                <div>
-                  <label className="text-slate-400 block mb-1 font-sans">Fibre / 100g</label>
-                  <input
-                    type="number"
-                    step="0.1"
-                    value={customFibre}
-                    onChange={e => setCustomFibre(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-white"
-                  />
-                </div>
-                <div>
-                  <label className="text-slate-400 block mb-1 font-sans">Carb / 100g</label>
-                  <input
-                    type="number"
-                    step="0.1"
-                    value={customCarbs}
-                    onChange={e => setCustomCarbs(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-white"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="flex gap-2 pt-2">
-              <button
-                onClick={() => setShowCustomFoodModal(false)}
-                className="w-1/2 py-2 rounded-lg bg-slate-800 text-slate-300 hover:text-white text-xs font-semibold"
-              >
-                Anulează
-              </button>
-              <button
-                onClick={handleSaveCustomFood}
-                className="w-1/2 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold"
-              >
-                Salvează în DB
-              </button>
-            </div>
+              {foodError&&<p role="alert" className="text-amber-300">{foodError}</p>}
+              <button type="submit" className="primary" disabled={busy}>{busy?'Se salvează…':'Salvează produsul'}</button>
+              <button type="button" disabled={busy} onClick={()=>setShowCustomFoodModal(false)}>Anulează</button>
+            </form>
           </div>
         </div>
       )}
     </div>
   );
 };
-

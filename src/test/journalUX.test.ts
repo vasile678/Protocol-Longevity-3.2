@@ -47,3 +47,15 @@ test('personal cycles respect opt-in, start, pause and restart',()=>{
  const p={...profile,journalIds:['a'],cycles:{a:{start:'2026-12-15',on:2,off:1}}};
  assert.deepEqual([14,15,16,17,18].map(n=>scheduled(item,'2026-12-'+n,p)),[false,true,true,false,true]);
 });
+
+import {customFood} from '../utils/customFood';
+test('custom food accepts Romanian decimals and saves all five fields',()=>{
+ const f=customFood(' Chefir ',['65','3,5','4.1','3,2','']);
+ assert.equal(f.name,'Chefir');assert.equal(f.isCustom,true);
+ assert.deepEqual([f.caloriesPer100g,f.proteinPer100g,f.carbsPer100g,f.fatPer100g,f.fibrePer100g],[65,3.5,4.1,3.2,0]);
+});
+test('custom food rejects blank names, missing energy and malformed labels',()=>{
+ assert.throws(()=>customFood(' ',['0','','','','']));
+ for(const x of ['','-1','1,2,3','1001','abc'])assert.throws(()=>customFood('Test',[x,'','','','']));
+ assert.throws(()=>customFood('Test',['200','101','','','']));
+});

@@ -288,10 +288,11 @@ export default function App() {
   const handleAddCustomFood = async (foodData: Omit<FoodItem, 'id'>) => {
     const newFood: FoodItem = {
       ...foodData,
-      id: `custom_${Date.now()}`
+      id: `custom_${crypto.randomUUID()}`
     };
-    await db.foodItems.put(newFood);
-    await reloadData();
+    await db.foodItems.add(newFood);
+    setAvailableFoods(list=>[newFood,...list.filter(f=>f.id!==newFood.id)]);
+    return newFood;
   };
 
   const handleAddWorkout = async (workoutData: Omit<WorkoutSession, 'id' | 'createdAt'>) => {
@@ -567,6 +568,12 @@ export default function App() {
             onAddMealEntry={handleAddMealEntry}
             onDeleteMealEntry={handleDeleteMealEntry}
             onAddCustomFood={handleAddCustomFood}
+            onRemoveCustomFood={async id=>{
+              const item=await db.foodItems.get(id);
+              if(!item?.isCustom)throw Error('Produs indisponibil');
+              await db.foodItems.delete(id);
+              setAvailableFoods(list=>list.filter(f=>f.id!==id));
+            }}
           />
         )}
 
