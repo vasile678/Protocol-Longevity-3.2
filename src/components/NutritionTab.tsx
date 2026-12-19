@@ -22,6 +22,7 @@ import { MealEntry, FoodItem, UserProfile } from '../types/protocol';
 import { calculateProteinTargets } from '../utils/calculations';
 
 interface NutritionTabProps {
+  saveProfile:(p:Partial<UserProfile>)=>Promise<void>;
   onFavorites: (ids: string[]) => Promise<void>;
   onRepeat: (entries: MealEntry[]) => Promise<void>;
   quick?: string; clearQuick?: () => void;
@@ -36,7 +37,7 @@ interface NutritionTabProps {
 }
 
 export const NutritionTab: React.FC<NutritionTabProps> = ({
-  quick, clearQuick, onFavorites, onRepeat,
+  saveProfile, quick, clearQuick, onFavorites, onRepeat,
   selectedDate,
   userProfile,
   meals,
@@ -54,15 +55,21 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
   const [selectedMealType, setSelectedMealType] = useState<'masa1' | 'masa2' | 'omad' | 'snack'>('masa1');
   const [gramsInput, setGramsInput] = useState<string>('');
 
+  const [draft,setDraft]=useState<MealEntry[]>([]);
+  const [prep,setPrep]=useState('');
+  const [now,setNow]=useState(Date.now);
+  React.useEffect(()=>{const id=setInterval(()=>setNow(Date.now()),10000);return()=>clearInterval(id)},[]);
+  const elapsed=Math.max(0,Math.floor((now-(userProfile.fastStart||now))/60000));
+  const templates=userProfile.templates||[];
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
-  const closeFood = () => { setShowAddModal(false); setQuery(''); setGramsInput(''); clearQuick?.(); };
+  const closeFood = () => { setDraft([]);setPrep('');setShowAddModal(false); setQuery(''); setGramsInput(''); clearQuick?.(); };
   const favorites = userProfile.favoriteFoodIds || [];
   const normalize = (s:string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
   const matches = (q:string) => availableFoods.filter(f => normalize(f.name).includes(normalize(q.trim())));
   const previous = allRecentMeals.filter(m=>m.date<selectedDate)
     .sort((a,b)=>b.date.localeCompare(a.date)||b.createdAt.localeCompare(a.createdAt));
-  const recent = [...new Set(previous.map(m=>m.foodName))];
+  const recent = [...new Set(previous.map(m=>m.foodName.split(' · ')[0]))];
   const last = previous.filter(m=>m.date===previous[0]?.date && m.mealType===previous[0]?.mealType);
   const repeat = async () => {
     if (busy || !confirm('Adaugi în '+selectedDate+'?\n'+last.map(m=>m.foodName+' · '+m.grams+' g').join('\n'))) return;
@@ -94,8 +101,11 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
   const proteinPercent = Math.min(100, Math.round((totalProtein / proteinTarget.targetGrams) * 100));
   const fibrePercent = Math.min(100, Math.round((totalFibre / userProfile.targetFibreG) * 100));
 
-  const handleSaveMealEntry = async () => {
+  const handleSaveMealEntry = async (more=false) => {
     const food = availableFoods.find(f => f.id === selectedFoodId);
+    if(!more&&draft.length&&!gramsInput){
+      setBusy(true);try{await onRepeat(draft);closeFood()}finally{setBusy(false)}return;
+    }
     if (!food) return;
 
     const grams = Number(gramsInput);
@@ -104,10 +114,10 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
     try {
     const ratio = grams / 100;
 
-    await onAddMealEntry({
+    const entry:MealEntry={id:crypto.randomUUID(),createdAt:new Date().toISOString(),
       date: selectedDate,
       mealType: selectedMealType,
-      foodName: food.name,
+      foodName: food.name+(prep?' · '+prep:''),
       grams,
       calories: Math.round(food.caloriesPer100g * ratio),
       protein: parseFloat((food.proteinPer100g * ratio).toFixed(1)),
@@ -115,9 +125,10 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
       fat: parseFloat((food.fatPer100g * ratio).toFixed(1)),
       fibre: parseFloat((food.fibrePer100g * ratio).toFixed(1)),
       source: food.sourceNote || 'Protocol 3.2 db',
-      uncertainty: '±5% estimare analitică'
-    });
-
+      uncertainty:'Estimare din valorile alimentului selectat'
+    };
+    if(more){setDraft([...draft,entry]);setGramsInput('');setQuery('');setPrep('');setSelectedFoodId('');return}
+    await onRepeat([...draft,entry]);
     closeFood();
     } finally { setBusy(false); }
   };
@@ -190,12 +201,12 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
 
     const list = Object.values(daysMap);
     // If viewing 90d or all, sample or show compact list
-    return list;
+    return list.filter(d=>allRecentMeals.some(m=>m.date===d.fullDate));
   }, [allRecentMeals, selectedDate, trendPeriod]);
 
   // Average for selected trend period
   const trendAverages = React.useMemo(() => {
-    const logged = trendData.filter(d => d.protein > 0 || d.fibre > 0);
+    const logged = trendData.filter(d => allRecentMeals.some(m=>m.date===d.fullDate));
     const count = Math.max(1, logged.length);
     const totalP = logged.reduce((s, d) => s + d.protein, 0);
     const totalF = logged.reduce((s, d) => s + d.fibre, 0);
@@ -271,43 +282,18 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
         ) : <p className="text-sm text-slate-400">Pentru ținta de proteine, adaugă greutatea în Setări și Date.</p>}
       </div>
 
-      <details className="panel"><summary>Fasting 16:8</summary>
-      {/* Fasting 16:8 Tracker */}
-      <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 space-y-2">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Clock className="w-4 h-4 text-cyan-400" />
-            <span className="text-xs font-bold text-white uppercase tracking-wider">
-              Fereastră Fasting 16:8
-            </span>
-          </div>
-          <span className="text-[11px] font-mono text-cyan-300 bg-cyan-950/70 border border-cyan-800/50 px-2 py-0.5 rounded-full">
-            Țintă: 16 ore post / 8 ore nutriție
-          </span>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3 pt-1 text-xs">
-          <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
-            <span className="text-[10px] text-slate-400 block">Ultima masă (seara)</span>
-            <input
-              type="time"
-              value={lastMealTime}
-              onChange={e => setLastMealTime(e.target.value)}
-              className="mt-1 bg-transparent text-sm font-mono text-white focus:outline-none"
-            />
-          </div>
-          <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
-            <span className="text-[10px] text-slate-400 block">Prima masă (ziua)</span>
-            <input
-              type="time"
-              value={firstMealTime}
-              onChange={e => setFirstMealTime(e.target.value)}
-              className="mt-1 bg-transparent text-sm font-mono text-white focus:outline-none"
-            />
-          </div>
-        </div>
-      </div>
-
+      <details className="journalBox"><summary>Fasting · {userProfile.fastStart?Math.floor(elapsed/60)+' h '+elapsed%60+' min':'Cronometru'}</summary>
+        <label>Țintă în ore<input type="number" min="1" max="72" defaultValue={userProfile.fastingTargetHours} onBlur={e=>{if(e.target.value&&e.target.validity.valid)saveProfile({fastingTargetHours:Number(e.target.value)})}}/></label>
+        <progress value={elapsed} max={60*userProfile.fastingTargetHours}/>
+        <button onClick={()=>{setNow(Date.now());saveProfile({fastStart:userProfile.fastStart?undefined:Date.now()})}}>{userProfile.fastStart?'Oprește':'Pornește acum'}</button>
+      </details>
+      <details className="journalBox"><summary>Șabloane de masă · {templates.length}</summary>
+       {!meals.length&&<small>Adaugă alimente pentru a salva o masă.</small>}
+       {[...new Set(meals.map(m=>m.mealType))].map(k=><button key={k} onClick={()=>{
+         const name=prompt('Denumirea mesei')?.trim();if(name)saveProfile({templates:[...templates,{name,entries:meals.filter(m=>m.mealType===k)}]});
+       }}>Salvează {k}</button>)}
+       {templates.map((t,i)=><div key={i}><button disabled={busy} onClick={async()=>{if(confirm('Adaugi '+t.name+' în '+selectedDate+'? '+t.entries.map(e=>e.foodName+' '+e.grams+'g').join(', '))){setBusy(true);try{await onRepeat(t.entries)}finally{setBusy(false)}}}}>{t.name} · Adaugă</button>
+       <button aria-label={'Șterge '+t.name} onClick={()=>{if(confirm('Ștergi șablonul?'))saveProfile({templates:templates.filter((_,j)=>i!==j)})}}>×</button></div>)}
       </details>
       {/* Quick Add Staple Foods Pills */}
       <div className="space-y-2">
@@ -466,12 +452,12 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
         <div className="grid grid-cols-3 gap-2 text-center text-xs font-mono py-1">
           <div className="p-2 rounded-xl bg-slate-950 border border-slate-800">
             <span className="text-[9px] text-slate-400 font-sans uppercase block">Medie Proteină</span>
-            <span className="text-sm font-bold text-emerald-300">{trendAverages.avgProtein}g</span>
+            <span className="text-sm font-bold text-emerald-300">{trendAverages.daysWithData?trendAverages.avgProtein+'g':'—'}</span>
             <span className="text-[9px] text-slate-400 block font-sans">/ zi ({trendPeriod === 'all' ? 'istoric' : `${trendPeriod}z`})</span>
           </div>
           <div className="p-2 rounded-xl bg-slate-950 border border-slate-800">
             <span className="text-[9px] text-slate-400 font-sans uppercase block">Medie Fibre</span>
-            <span className="text-sm font-bold text-cyan-300">{trendAverages.avgFibre}g</span>
+            <span className="text-sm font-bold text-cyan-300">{trendAverages.daysWithData?trendAverages.avgFibre+'g':'—'}</span>
             <span className="text-[9px] text-slate-400 block font-sans">/ zi</span>
           </div>
           <div className="p-2 rounded-xl bg-slate-950 border border-slate-800">
@@ -505,7 +491,7 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
       {/* Modal Adăugare Aliment */}
       {showAddModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-          <div className="w-full max-w-sm rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-4 shadow-2xl">
+          <div className="max-h-[88dvh] overflow-y-auto w-full max-w-sm rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-4 shadow-2xl">
             <h3 className="text-sm font-bold text-white uppercase tracking-wider">
               Înregistrează Aliment în Jurnal · {selectedDate}
             </h3>
@@ -563,6 +549,12 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
               </div>
             </div>
 
+            <div className="journalBox">
+              <label>Starea la cântărire<select value={prep} onChange={e=>setPrep(e.target.value)}><option value="">Conform fișei</option><option>Crud</option><option>Gătit</option></select></label>
+              <small>Eticheta nu convertește valorile. Alege fișa corespunzătoare sau introdu un aliment propriu.</small>
+              {draft.map((d,i)=><button key={d.id} onClick={()=>setDraft(draft.filter((_,k)=>k!==i))}>{d.foodName} · {d.grams} g ×</button>)}
+              <button disabled={busy||!selectedFoodId||!(+gramsInput>=1&&+gramsInput<=2000)} onClick={()=>handleSaveMealEntry(true)}>+ Încă un aliment</button>
+            </div>
             <div className="flex gap-2 pt-2">
               <button
                 onClick={() => closeFood()}
@@ -571,7 +563,7 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
                 Anulează
               </button>
               <button
-                disabled={busy || !selectedFoodId || !(+gramsInput>=1 && +gramsInput<=2000)} onClick={handleSaveMealEntry}
+                disabled={busy || (!(draft.length&&!gramsInput)&&(!selectedFoodId||!(+gramsInput>=1&&+gramsInput<=2000)))} onClick={()=>handleSaveMealEntry()}
                 className="w-1/2 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold"
               >
                 Salvează Masă
@@ -584,7 +576,7 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
       {/* Modal Aliment Propriu */}
       {showCustomFoodModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-          <div className="w-full max-w-sm rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-4 shadow-2xl">
+          <div className="max-h-[88dvh] overflow-y-auto w-full max-w-sm rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-4 shadow-2xl">
             <h3 className="text-sm font-bold text-white uppercase tracking-wider">
               Adaugă Aliment Personalizat
             </h3>

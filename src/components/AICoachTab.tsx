@@ -35,7 +35,7 @@ interface AICoachTabProps {
   metrics30d?: any;
   longitudinalShifts?: string[];
   onGenerateDeterministic: () => Promise<void>;
-  onGenerateGeminiAI: () => Promise<void>;
+  onGenerateGeminiAI: (payload:object) => Promise<void>;
   onUpdateFeedback: (id: string, feedback: 'useful' | 'not_useful' | 'completed') => Promise<void>;
   onUpdateConsent: (granted: boolean) => Promise<void>;
 }
@@ -62,6 +62,7 @@ export const AICoachTab: React.FC<AICoachTabProps> = ({
 
   // Minimal payload that will be transmitted to Gemini (Privacy-Preserving Minimal Summary)
   const transmittedPayloadPreview = {
+    consentGranted:userProfile.aiConsentGranted,
     date: selectedDate,
     profile: {
       weightKg: userProfile.weightKg,
@@ -84,19 +85,19 @@ export const AICoachTab: React.FC<AICoachTabProps> = ({
     supplementsTakenToday: todayIntakes.filter(i => i.status === 'taken').length,
     longitudinalMemorySummary: {
       past7dAverages: metrics7d ? {
-        sleepHours: metrics7d.averageSleepHours,
-        proteinG: metrics7d.averageProteinG,
-        fibreG: metrics7d.averageFibreG,
+        sleepHours: metrics7d.sleepDays ? metrics7d.averageSleepHours:null,
+        proteinG: metrics7d.mealDays ? metrics7d.averageProteinG:null,
+        fibreG: metrics7d.mealDays ? metrics7d.averageFibreG:null,
         supplementAdherencePct: metrics7d.supplementAdherencePct
       } : null,
       past30dAverages: metrics30d ? {
-        sleepHours: metrics30d.averageSleepHours,
-        proteinG: metrics30d.averageProteinG,
-        fibreG: metrics30d.averageFibreG,
+        sleepHours: metrics30d.sleepDays ? metrics30d.averageSleepHours:null,
+        proteinG: metrics30d.mealDays ? metrics30d.averageProteinG:null,
+        fibreG: metrics30d.mealDays ? metrics30d.averageFibreG:null,
         supplementAdherencePct: metrics30d.supplementAdherencePct
       } : null,
-      confirmedObservationsCount: 2,
-      hypothesesUnderReviewCount: 3
+      
+      
     }
   };
 
@@ -108,7 +109,7 @@ export const AICoachTab: React.FC<AICoachTabProps> = ({
     setLoading(true);
     setErrorMessage(null);
     try {
-      await onGenerateGeminiAI();
+      await onGenerateGeminiAI(transmittedPayloadPreview);
     } catch (err: unknown) {
       const error = err as Error;
       setErrorMessage(error?.message || 'Serviciul Gemini live nu este disponibil (mediu static GitHub Pages / offline). A fost activată automat analiza deterministă locală.');
@@ -150,28 +151,8 @@ export const AICoachTab: React.FC<AICoachTabProps> = ({
           </span>
         </div>
 
-        {/* Clinical Governance Rules */}
-        <div className="p-3 rounded-xl bg-slate-950 border border-slate-800/90 text-[11px] text-slate-300 space-y-1 leading-relaxed">
-          <div className="flex items-center gap-1.5 text-cyan-300 font-semibold">
-            <ShieldCheck className="w-4 h-4" /> Principii de Securitate Clinică
-          </div>
-          <ul className="list-disc list-inside text-slate-400 space-y-0.5 pl-1">
-            <li>Niciun diagnostic, nicio prescripție medicală.</li>
-            <li>Nu se alterează independent protocoalele experimentale.</li>
-            <li>Separare strictă între observația dovedită și sugestia practică (corelația nu reprezintă cauzalitate).</li>
-            <li>Datele lipsă sunt menționate explicit ca factor limitativ.</li>
-          </ul>
-        </div>
-
-        {/* GitHub Pages & Offline Sovereignty Note */}
-        <div className="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 text-[11px] text-slate-300 flex items-start gap-2">
-          <Info className="w-3.5 h-3.5 text-cyan-400 shrink-0 mt-0.5" />
-          <p className="leading-relaxed">
-            <strong className="text-white">Arhitectură Client Suveran (GitHub Pages / PWA):</strong> Aplicația funcționează complet fără server Express obligatoriu. Când backend-ul Gemini live nu este disponibil, motorul determinist guvernat rulează 100% local, fără chei API expuse și fără transmitere de date.
-          </p>
-        </div>
+        <p className="text-sm text-slate-300">Observații din jurnal, fără diagnostic sau prescripții. Analiza locală funcționează offline. Gemini necesită acordul tău.</p>
       </div>
-
       {/* Longitudinal Health Memory Widget */}
       {metrics7d && (
         <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 space-y-3">
@@ -179,7 +160,7 @@ export const AICoachTab: React.FC<AICoachTabProps> = ({
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
               <h3 className="text-xs font-bold text-white uppercase tracking-wider">
-                Memorie Longitudinală (7 Zile vs 30 Zile)
+                Evoluția ta (7 Zile vs 30 Zile)
               </h3>
             </div>
             <span className="text-[10px] font-mono text-cyan-400 bg-cyan-950/60 border border-cyan-800/60 px-2 py-0.5 rounded-full">
@@ -191,16 +172,16 @@ export const AICoachTab: React.FC<AICoachTabProps> = ({
             <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800/80 space-y-1">
               <span className="text-[9px] text-slate-400 font-sans uppercase block">Media Somn</span>
               <div className="flex justify-between items-baseline">
-                <span className="text-slate-300">7z: <strong className="text-white">{metrics7d.averageSleepHours || '—'}h</strong></span>
-                <span className="text-slate-400 text-[11px]">30z: {metrics30d?.averageSleepHours || '—'}h</span>
+                <span className="text-slate-300">7z: <strong className="text-white">{metrics7d?.sleepDays ? metrics7d.averageSleepHours+'h' : 'Date insuficiente'}</strong></span>
+                <span className="text-slate-400 text-[11px]">30z: {metrics30d?.sleepDays ? metrics30d.averageSleepHours+'h' : 'Date insuficiente'}</span>
               </div>
             </div>
 
             <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800/80 space-y-1">
               <span className="text-[9px] text-slate-400 font-sans uppercase block">Proteină Medie</span>
               <div className="flex justify-between items-baseline">
-                <span className="text-slate-300">7z: <strong className="text-emerald-300">{metrics7d.averageProteinG || 0}g</strong></span>
-                <span className="text-slate-400 text-[11px]">30z: {metrics30d?.averageProteinG || 0}g</span>
+                <span className="text-slate-300">7z: <strong className="text-emerald-300">{metrics7d?.mealDays ? metrics7d.averageProteinG+'g' : 'Date insuficiente'}</strong></span>
+                <span className="text-slate-400 text-[11px]">30z: {metrics30d?.mealDays ? metrics30d.averageProteinG+'g' : 'Date insuficiente'}</span>
               </div>
             </div>
           </div>
@@ -314,7 +295,7 @@ export const AICoachTab: React.FC<AICoachTabProps> = ({
             Sugestii Active pentru Azi ({insights.length})
           </h3>
           <span className="text-[10px] text-slate-400">
-            Ierarhie Tier 1 (Somn, Forță, Nutriție)
+            Somn, mișcare și alimentație
           </span>
         </div>
 

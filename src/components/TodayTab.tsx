@@ -143,8 +143,8 @@ export const TodayTab: React.FC<TodayTabProps> = ({
     generatedPriorities.push({
       id: 'log-sleep',
       title: 'Înregistrează somnul de noapte',
-      description: 'Pilonul 1 — Durata și calitatea somnului guvernează recuperarea celulară.',
-      actionLabel: 'Loghează somn',
+      description: 'Completează durata și, dacă dorești, calitatea somnului.',
+      actionLabel: 'Adaugă somn',
       onClick: () => openSleep(),
       icon: Moon,
       urgencyColor: 'text-indigo-400 border-indigo-800/60 bg-indigo-950/40'
@@ -194,7 +194,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
       id: 'workout-today',
       title: 'Sesiune de activitate fizică',
       description: 'Protocolul recomandă alternanța săptămânală Forță, Zone 2 și Mobilitate.',
-      actionLabel: 'Loghează antrenament',
+      actionLabel: 'Adaugă antrenament',
       onClick: () => onNavigateToTab('fitness'),
       icon: Dumbbell,
       urgencyColor: 'text-amber-400 border-amber-800/60 bg-amber-950/40'
@@ -221,7 +221,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
     'log-sleep':'Somn', 'first-meal':'Nutriție', 'protein-deficit':'Nutriție',
     'workout-today':'Fitness', 'pending-supps':'Suplimente', 'morning-light':'Rutine'
   };
-  const displayPriorities = generatedPriorities.filter(p=>visible(groups[p.id])).slice(0,3);
+  const displayPriorities = generatedPriorities.filter(p=>visible(groups[p.id])&&(p.id!=='morning-light'||!userProfile.personal||userProfile.personal.routines.includes('Lumină'))).slice(0,3);
 
   // --- 3. RECENT LABS & TRENDS COMPACT SUMMARY ---
   // Sort labResults descending by testDate
@@ -299,6 +299,70 @@ export const TodayTab: React.FC<TodayTabProps> = ({
             </label>)}
         </div>
       </details>
+      <div className="journalBox"><h3>Progresul zilei · jurnal</h3>
+      {(()=>{const tasks=[['Somn',hasSleep],['Nutriție',hasMeals],['Fitness',hasWorkouts],['Suplimente',pendingCount===0]].filter(([k])=>visible(String(k))&&(k!=='Suplimente'||scheduledCount>0));
+      const n=tasks.filter(t=>t[1]).length;
+      return tasks.length?<><progress value={n} max={tasks.length}/><small>{n} din {tasks.length} secțiuni completate</small></>:null})()}</div>
+      {/* PRIORITĂȚILE ZILEI (MAXIMUM 3 RELEVANTE) */}
+        {visible('Priorități') && (
+      <div className="rounded-2xl bg-slate-900/80 border border-slate-800/90 p-3.5 sm:p-4 space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div className="w-2 h-2 rounded-full bg-cyan-400" />
+            <h3 className="text-xs sm:text-sm font-bold text-white uppercase tracking-wider">
+              Prioritățile Zilei
+            </h3>
+          </div>
+          <span className="text-[11px] font-mono text-slate-400">
+            {displayPriorities.length > 0 ? `${displayPriorities.length} acțiuni prioritare` : 'Nicio prioritate'}
+          </span>
+        </div>
+
+        {displayPriorities.length > 0 ? (
+          <div className="space-y-2">
+            {displayPriorities.map(p => {
+              const Icon = p.icon;
+              return (
+                <div
+                  key={p.id}
+                  className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-950/70 border border-slate-800/80 hover:border-slate-700 transition-colors"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border ${p.urgencyColor}`}>
+                      <Icon className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <h4 className="text-xs sm:text-sm font-semibold text-white truncate">
+                        {p.title}
+                      </h4>
+                      <p className="text-[11px] text-slate-400 truncate">
+                        {p.description}
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    onClick={p.onClick}
+                    className="shrink-0 px-2.5 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-200 text-xs font-medium border border-slate-700/60 flex items-center gap-1 transition-colors"
+                  >
+                    <span>{p.actionLabel}</span>
+                    <ChevronRight className="w-3 h-3 text-slate-400" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="p-3.5 rounded-xl bg-emerald-950/30 border border-emerald-800/40 text-emerald-200 text-xs flex items-center gap-2.5">
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            <div>
+              <p className="font-semibold text-emerald-300">Nicio acțiune în așteptare.</p>
+              <p className="text-[11px] text-emerald-400/80">Sunt afișate doar activitățile selectate.</p>
+            </div>
+          </div>
+        )}
+      </div>)}
+
       {/* 4 ESSENTIAL KPIS (2 columns on mobile, 4 columns on desktop) */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
         {/* KPI 1: SOMN */}
@@ -450,7 +514,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
       </div>
 
       {/* QUICK CIRCADIAN HABITS (Inline 1-tap toggles) */}
-        {visible('Rutine') && (
+        {visible('Rutine') && (!userProfile.personal||userProfile.personal.routines.length>0) && (
       <div className="rounded-xl bg-slate-900/60 border border-slate-800/80 p-2 sm:p-2.5">
         <div className="flex items-center justify-between text-[11px] text-slate-400 mb-2 px-1">
           <span className="font-semibold uppercase tracking-wider text-[10px]">
@@ -461,7 +525,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
 
         <div className="grid grid-cols-3 gap-2 text-xs">
           <button
-            onClick={() => onUpdateDailyLog({ morningLightMinutes: dailyLog?.morningLightMinutes ? 0 : 15 })}
+            hidden={!!userProfile.personal&&!userProfile.personal.routines.includes("Lumină")} onClick={() => onUpdateDailyLog({ morningLightMinutes: dailyLog?.morningLightMinutes ? 0 : 15 })}
             className={`p-2 rounded-lg border text-left transition-colors flex items-center justify-between gap-1 ${
               (dailyLog?.morningLightMinutes || 0) > 0
                 ? 'bg-amber-950/30 border-amber-800/60 text-amber-200'
@@ -478,7 +542,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
           </button>
 
           <button
-            onClick={() => onUpdateDailyLog({ morningHydrationDone: !dailyLog?.morningHydrationDone })}
+            hidden={!!userProfile.personal&&!userProfile.personal.routines.includes("Hidratare")} onClick={() => onUpdateDailyLog({ morningHydrationDone: !dailyLog?.morningHydrationDone })}
             className={`p-2 rounded-lg border text-left transition-colors flex items-center justify-between gap-1 ${
               dailyLog?.morningHydrationDone
                 ? 'bg-cyan-950/30 border-cyan-800/60 text-cyan-200'
@@ -495,7 +559,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
           </button>
 
           <button
-            onClick={() => onUpdateDailyLog({ eveningWindDownDone: !dailyLog?.eveningWindDownDone })}
+            hidden={!!userProfile.personal&&!userProfile.personal.routines.includes("Rutina de seară")} onClick={() => onUpdateDailyLog({ eveningWindDownDone: !dailyLog?.eveningWindDownDone })}
             className={`p-2 rounded-lg border text-left transition-colors flex items-center justify-between gap-1 ${
               dailyLog?.eveningWindDownDone
                 ? 'bg-indigo-950/30 border-indigo-800/60 text-indigo-200'
@@ -513,69 +577,9 @@ export const TodayTab: React.FC<TodayTabProps> = ({
         </div>
       </div>)}
 
-      {/* PRIORITĂȚILE ZILEI (MAXIMUM 3 RELEVANTE) */}
-        {visible('Priorități') && (
-      <div className="rounded-2xl bg-slate-900/80 border border-slate-800/90 p-3.5 sm:p-4 space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="w-2 h-2 rounded-full bg-cyan-400" />
-            <h3 className="text-xs sm:text-sm font-bold text-white uppercase tracking-wider">
-              Prioritățile Zilei
-            </h3>
-          </div>
-          <span className="text-[11px] font-mono text-slate-400">
-            {displayPriorities.length > 0 ? `${displayPriorities.length} acțiuni prioritare` : 'Nicio prioritate'}
-          </span>
-        </div>
-
-        {displayPriorities.length > 0 ? (
-          <div className="space-y-2">
-            {displayPriorities.map(p => {
-              const Icon = p.icon;
-              return (
-                <div
-                  key={p.id}
-                  className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-950/70 border border-slate-800/80 hover:border-slate-700 transition-colors"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border ${p.urgencyColor}`}>
-                      <Icon className="w-4 h-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <h4 className="text-xs sm:text-sm font-semibold text-white truncate">
-                        {p.title}
-                      </h4>
-                      <p className="text-[11px] text-slate-400 truncate">
-                        {p.description}
-                      </p>
-                    </div>
-                  </div>
-
-                  <button
-                    onClick={p.onClick}
-                    className="shrink-0 px-2.5 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-200 text-xs font-medium border border-slate-700/60 flex items-center gap-1 transition-colors"
-                  >
-                    <span>{p.actionLabel}</span>
-                    <ChevronRight className="w-3 h-3 text-slate-400" />
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        ) : (
-          <div className="p-3.5 rounded-xl bg-emerald-950/30 border border-emerald-800/40 text-emerald-200 text-xs flex items-center gap-2.5">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-            <div>
-              <p className="font-semibold text-emerald-300">Nicio acțiune în așteptare.</p>
-              <p className="text-[11px] text-emerald-400/80">Sunt afișate doar activitățile selectate.</p>
-            </div>
-          </div>
-        )}
-      </div>)}
-
       {/* ANALIZE & TENDINȚE (Compact Lab Summary) */}
         {visible('Analize') && (
-      <div className="rounded-2xl bg-slate-900/80 border border-slate-800/90 p-3.5 sm:p-4 space-y-3">
+      <details className="rounded-2xl bg-slate-900/80 border border-slate-800/90 p-3.5 sm:p-4 space-y-3"><summary>Analize și tendințe</summary>
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <div className="w-6 h-6 rounded-lg bg-blue-950/70 border border-blue-800/60 flex items-center justify-center text-blue-400">
@@ -640,7 +644,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
             </button>
           </div>
         )}
-      </div>)}
+      </details>)}
 
       {/* AI COACH (Single Short Insight) */}
         {visible('AI Coach') && (

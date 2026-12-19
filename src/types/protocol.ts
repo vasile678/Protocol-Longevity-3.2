@@ -21,6 +21,10 @@ export interface FitnessTargets {
 }
 
 export interface UserProfile {
+  personal?: {age:string; sex:string; height:string; activity:string; reminder:string; routines:string[]};
+  templates?: {name:string; entries:MealEntry[]}[];
+  fastStart?:number;
+  cycles?:Record<string,{start:string;on:number;off:number}>;
   hiddenPanels?: string[];
   journalIds?: string[];
   setupPending?: boolean;
@@ -66,6 +70,7 @@ export interface ProtocolVersionRecord {
 }
 
 export interface LongitudinalMetrics {
+  sleepDays?:number;mealDays?:number;
   periodDays: number;
   startDate: string;
   endDate: string;

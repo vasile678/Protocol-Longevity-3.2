@@ -111,7 +111,7 @@ export function calculateLongitudinalMetrics(
     startDate: cutoffDateStr,
     endDate: referenceDateStr,
     daysLogged: periodLogs.length,
-    averageSleepHours: avgSleepHours,
+    sleepDays: validSleepHours.length, mealDays:Object.keys(mealsByDay).length, averageSleepHours: avgSleepHours,
     averageSleepQuality: avgSleepQuality,
     averageProteinG: avgProtein,
     averageFibreG: avgFibre,

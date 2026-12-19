@@ -1,3 +1,5 @@
+import {Profile,Report,Reminder} from './components/Journal';
+import {monday} from './utils/period';
 import { localDay } from './utils/journal';
 /**
  * LONGEVITY 3.2 — PERSONAL HEALTHSPAN OS
@@ -81,6 +83,7 @@ export default function App() {
 
   // Core Data States
   const [userProfile, setUserProfile] = useState<UserProfile>(DEFAULT_USER_PROFILE);
+  const [history,setHistory]=useState<{logs:DailyLog[];intakes:SupplementIntake[]}>({logs:[],intakes:[]});
   const [dailyLog, setDailyLog] = useState<DailyLog | undefined>(undefined);
   const [todayMeals, setTodayMeals] = useState<MealEntry[]>([]);
   const [allRecentMeals, setAllRecentMeals] = useState<MealEntry[]>([]);
@@ -151,7 +154,7 @@ export default function App() {
 
       const workoutList = await db.workoutSessions.toArray();
       if (request !== revision.current) return;
-      setWorkouts(workoutList);
+      setWorkouts(workoutList);setHistory({logs:allLogs,intakes:allIntakes});
 
       const measurementList = await db.bodyMeasurements.toArray();
       if (request !== revision.current) return;
@@ -184,7 +187,7 @@ export default function App() {
       setLongitudinalShifts(shifts);
 
       // If no insights exist for today yet, generate deterministic ones initially
-      if (insightsList.length === 0) {
+      if (!insightsList.some(i=>!i.isDeterministic)) {
         const initialDeterministic = generateDeterministicInsights({
           today: selectedDate,
           userProfile: profile,
@@ -192,11 +195,12 @@ export default function App() {
           todayMeals: meals,
           todaySupplements: supps,
           todayIntakes: intakesList,
-          weekWorkouts: workoutList,
+          weekWorkouts: workoutList.filter(w=>w.completed&&w.date>=monday(selectedDate)&&w.date<=selectedDate),
           recentDaysLogs: log ? [log] : []
         });
 
         if (initialDeterministic.length > 0) {
+          for(const row of initialDeterministic)row.feedback=insightsList.find(i=>i.id===row.id&&i.observation===row.observation)?.feedback;
           await db.aiInsights.bulkPut(initialDeterministic);
           insightsList = initialDeterministic;
         }
@@ -235,7 +239,7 @@ export default function App() {
       updatedAt: new Date().toISOString()
     };
     await db.dailyLogs.put(updated);
-    setDailyLog(updated);
+    setDailyLog(updated);await reloadData();
   };
 
   const handleToggleSupplementIntake = async (
@@ -399,7 +403,7 @@ export default function App() {
       updatedAt: new Date().toISOString()
     };
     await db.userProfile.put(updated);
-    setUserProfile(updated);
+    setUserProfile(updated);await reloadData();
   };
 
   const handleGenerateDeterministic = async () => {
@@ -410,7 +414,7 @@ export default function App() {
       todayMeals,
       todaySupplements: supplements,
       todayIntakes: intakes,
-      weekWorkouts: workouts,
+      weekWorkouts: workouts.filter(w=>w.completed&&w.date>=monday(selectedDate)&&w.date<=selectedDate),
       recentDaysLogs: dailyLog ? [dailyLog] : []
     });
 
@@ -421,35 +425,8 @@ export default function App() {
     setAiInsights(deterministic);
   };
 
-  const handleGenerateGeminiAI = async () => {
-    // Construire rezumat minim de memorie AI
-    const allLogs = await db.dailyLogs.toArray();
-    const allMeals = await db.mealEntries.toArray();
-    const allWorkouts = await db.workoutSessions.toArray();
-    const allIntakes = await db.supplementIntakes.toArray();
-    const allMeasurements = await db.bodyMeasurements.toArray();
-    const allStoredInsights = await db.aiInsights.toArray();
-
-    const minimalMemory = buildAIMemorySummary(
-      allLogs,
-      allMeals,
-      allWorkouts,
-      allIntakes,
-      allMeasurements,
-      allStoredInsights,
-      selectedDate
-    );
-
-    const payload = {
-      profile: userProfile,
-      dailyLog,
-      meals: todayMeals,
-      workouts,
-      supplementIntakes: intakes,
-      longitudinalMemory: minimalMemory,
-      consentGranted: userProfile.aiConsentGranted
-    };
-
+  const handleGenerateGeminiAI = async (payload:object) => {
+    if(!userProfile.aiConsentGranted)throw Error('Este necesar acordul tău.');
     try {
       const res = await fetch('/api/gemini/insights', {
         method: 'POST',
@@ -550,20 +527,11 @@ export default function App() {
         </div>}
         {failed && <button className="chip" onClick={()=>reloadData()}>Date indisponibile · Reîncearcă</button>}
         {readyDate === selectedDate && <div key={selectedDate + quick}>
-        {userProfile.setupPending && <form className="panel mb-4" onSubmit={async e=>{
-          e.preventDefault();
-          const fields = new FormData(e.currentTarget);
-          await handleUpdateUserProfile({ setupPending:false, weightKg:Number(fields.get('kg')),
-            name:String(fields.get('alias')).trim() || 'Utilizator Longevity' });
-        }}>
-          <h2 className="font-bold">Personalizează jurnalul</h2>
-          <p>Ambele câmpuri sunt opționale. Greutatea permite calculul țintei de proteine. Alege separat ce urmărești în Suplimente.</p>
-          <div className="flex flex-wrap gap-2">
-            <input aria-label="Pseudonim" name="alias" placeholder="Pseudonim" maxLength={50} className="bg-slate-950 rounded-lg p-2 w-40"/>
-            <input aria-label="Greutate (kg)" name="kg" type="number" step="0.1" min="30" max="200" placeholder="Greutate (kg)" className="bg-slate-950 rounded-lg p-2 w-40"/>
-            <button className="chip">Continuă</button>
-          </div>
-        </form>}
+        {currentTab==='today'&&!quick&&<>
+          <Profile p={userProfile} save={handleUpdateUserProfile} items={supplements}/>
+          {selectedDate===today&&<Reminder p={userProfile} empty={!dailyLog&&!todayMeals.length&&!intakes.length&&!workouts.some(w=>w.date===today)}/>}
+          <Report p={userProfile} save={handleUpdateUserProfile} items={supplements} day={selectedDate} logs={history.logs} meals={allRecentMeals} work={workouts} intakes={history.intakes} reload={reloadData} go={setSelectedDate}/>
+        </>}
         {currentTab === 'today'  && (
           <TodayTab onPanels={hiddenPanels=>handleUpdateUserProfile({hiddenPanels})} quick={quick} clearQuick={() => setQuick("")}
             selectedDate={selectedDate}
@@ -586,7 +554,7 @@ export default function App() {
         )}
 
         {currentTab === 'nutrition' && (
-          <NutritionTab onRepeat={async entries=>{
+          <NutritionTab saveProfile={handleUpdateUserProfile} onRepeat={async entries=>{
               await db.mealEntries.bulkAdd(entries.map(entry=>({...entry,id:'meal_'+crypto.randomUUID(),
                 date:selectedDate,createdAt:new Date().toISOString()})));
               await reloadData();
@@ -603,7 +571,7 @@ export default function App() {
         )}
 
         {currentTab === 'supplements' && (
-          <SupplementsTab
+          <SupplementsTab history={history.intakes}
             selectedDate={selectedDate}
             userProfile={userProfile}
             supplements={supplements}
@@ -617,7 +585,7 @@ export default function App() {
         )}
 
         {currentTab === 'fitness' && (
-          <FitnessTab quick={quick} clearQuick={() => setQuick("")}
+          <FitnessTab targets={userProfile.fitnessTargets} quick={quick} clearQuick={() => setQuick("")}
             selectedDate={selectedDate}
             workouts={workouts}
             measurements={measurements}
@@ -649,7 +617,7 @@ export default function App() {
             dailyLog={dailyLog}
             todayMeals={todayMeals}
             todayIntakes={intakes}
-            weekWorkouts={workouts}
+            weekWorkouts={workouts.filter(w=>w.completed&&w.date>=monday(selectedDate)&&w.date<=selectedDate)}
             insights={aiInsights}
             metrics7d={longitudinalMetrics7d}
             metrics30d={longitudinalMetrics30d}

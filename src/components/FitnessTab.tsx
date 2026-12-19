@@ -1,3 +1,5 @@
+import {monday,shift} from '../utils/period';
+import {HealthImport} from './Imports';
 import React, { useState } from 'react';
 import {
   Dumbbell,
@@ -33,6 +35,7 @@ import {
 } from '../utils/calculations';
 
 interface FitnessTabProps {
+ targets?:import('../types/protocol').FitnessTargets;
   quick?: string; clearQuick?: () => void;
   selectedDate: string;
   workouts: WorkoutSession[];
@@ -43,7 +46,7 @@ interface FitnessTabProps {
 }
 
 export const FitnessTab: React.FC<FitnessTabProps> = ({
-  quick, clearQuick,
+  targets,quick, clearQuick,
   selectedDate,
   workouts,
   measurements,
@@ -72,7 +75,9 @@ export const FitnessTab: React.FC<FitnessTabProps> = ({
 
   // Filter workouts for selected date vs all
   const todayWorkouts = workouts.filter(w => w.date === selectedDate);
-  const weeklyProgress = calculateWeeklyFitnessProgress(workouts);
+  const weeklyProgress = calculateWeeklyFitnessProgress(workouts.filter(w=>w.completed&&w.date>=monday(selectedDate)&&w.date<=selectedDate));
+  const previous=workouts.filter(w=>w.date<selectedDate&&w.completed).sort((a,b)=>b.date.localeCompare(a.date))[0];
+  const goals=targets||{weeklyStrengthSessions:3,weeklyZone2Minutes:120,weeklyVo2MaxSessions:1,weeklyMobilitySessions:3};
 
   // Latest measurements
   const sortedMeasurements = [...measurements].sort((a, b) => b.date.localeCompare(a.date));
@@ -118,7 +123,7 @@ export const FitnessTab: React.FC<FitnessTabProps> = ({
     else if (measPeriod === '90') limit = 90;
     else if (measPeriod === 'all') limit = 365;
 
-    const filtered = sortedMeasurements.slice(0, limit).reverse();
+    const filtered = sortedMeasurements.filter(m=>m.date>=shift(selectedDate,1-limit)&&m.date<=selectedDate).reverse();
     return filtered.map(m => ({
       date: m.date.slice(5),
       greutate: m.weightKg,
@@ -129,6 +134,8 @@ export const FitnessTab: React.FC<FitnessTabProps> = ({
 
   return (
     <div className="space-y-4 pb-24 max-w-2xl mx-auto px-4 pt-2">
+      <HealthImport measurements={measurements} add={onAddMeasurement}/>
+      {previous&&<button className="chip" onClick={()=>{if(confirm('Înregistrezi '+previous.title+' · '+previous.durationMinutes+' min în '+selectedDate+'?'))onAddWorkout({type:previous.type,title:previous.title,durationMinutes:previous.durationMinutes,completed:true,date:selectedDate,strengthFocus:previous.strengthFocus})}}>Repetă {previous.title} · {previous.durationMinutes} min</button>}
       {/* Header */}
       <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 space-y-3">
         <div className="flex items-center justify-between">
@@ -157,12 +164,12 @@ export const FitnessTab: React.FC<FitnessTabProps> = ({
               <Dumbbell className="w-3.5 h-3.5 text-orange-400" />
             </div>
             <div className="text-lg font-bold font-mono text-white">
-              {weeklyProgress.strength.completed} <span className="text-xs text-slate-400">/ 3–4×</span>
+              {weeklyProgress.strength.completed} <span className="text-xs text-slate-400">/ {goals.weeklyStrengthSessions}×</span><progress className="block w-full accent-cyan-400" value={weeklyProgress.strength.completed} max={goals.weeklyStrengthSessions}/>
             </div>
             <span className={`text-[10px] block font-mono ${
-              weeklyProgress.strength.status === 'atins' ? 'text-emerald-400' : 'text-slate-400'
+              weeklyProgress.strength.completed>=goals.weeklyStrengthSessions ? 'text-emerald-400' : 'text-slate-400'
             }`}>
-              {weeklyProgress.strength.status === 'atins' ? '✓ Obiectiv atins' : 'În curs săptămâna'}
+              {weeklyProgress.strength.completed>=goals.weeklyStrengthSessions ? '✓ Obiectiv atins' : 'În curs săptămâna'}
             </span>
           </div>
 
@@ -173,7 +180,7 @@ export const FitnessTab: React.FC<FitnessTabProps> = ({
               <Heart className="w-3.5 h-3.5 text-rose-400" />
             </div>
             <div className="text-lg font-bold font-mono text-white">
-              {weeklyProgress.zone2.completedSessions} <span className="text-xs text-slate-400">/ 2–4×</span>
+              {weeklyProgress.zone2.totalMinutes} <span className="text-xs text-slate-400">/ {goals.weeklyZone2Minutes} min</span><progress className="block w-full accent-cyan-400" value={weeklyProgress.zone2.totalMinutes} max={goals.weeklyZone2Minutes}/>
             </div>
             <span className="text-[10px] block text-cyan-400 font-mono">
               {weeklyProgress.zone2.totalMinutes} min aerobic
@@ -187,12 +194,12 @@ export const FitnessTab: React.FC<FitnessTabProps> = ({
               <Zap className="w-3.5 h-3.5 text-amber-400" />
             </div>
             <div className="text-lg font-bold font-mono text-white">
-              {weeklyProgress.vo2max.completed} <span className="text-xs text-slate-400">/ 1×</span>
+              {weeklyProgress.vo2max.completed} <span className="text-xs text-slate-400">/ {goals.weeklyVo2MaxSessions}×</span><progress className="block w-full accent-cyan-400" value={weeklyProgress.vo2max.completed} max={goals.weeklyVo2MaxSessions}/>
             </div>
             <span className={`text-[10px] block font-mono ${
-              weeklyProgress.vo2max.status === 'atins' ? 'text-emerald-400' : 'text-slate-400'
+              weeklyProgress.vo2max.completed>=goals.weeklyVo2MaxSessions ? 'text-emerald-400' : 'text-slate-400'
             }`}>
-              {weeklyProgress.vo2max.status === 'atins' ? '✓ Realizat' : '1 sesiune/săpt'}
+              {weeklyProgress.vo2max.completed>=goals.weeklyVo2MaxSessions ? '✓ Realizat' : 'În curs'}
             </span>
           </div>
 
@@ -203,7 +210,7 @@ export const FitnessTab: React.FC<FitnessTabProps> = ({
               <Activity className="w-3.5 h-3.5 text-cyan-400" />
             </div>
             <div className="text-lg font-bold font-mono text-white">
-              {weeklyProgress.mobility.completed} <span className="text-xs text-slate-400">/ 3–5×</span>
+              {weeklyProgress.mobility.completed} <span className="text-xs text-slate-400">/ {goals.weeklyMobilitySessions}×</span><progress className="block w-full accent-cyan-400" value={weeklyProgress.mobility.completed} max={goals.weeklyMobilitySessions}/>
             </div>
             <span className="text-[10px] block text-slate-400 font-mono">
               10–15 min/sesiune
@@ -263,7 +270,7 @@ export const FitnessTab: React.FC<FitnessTabProps> = ({
         )}
 
         {/* Trend chart if available */}
-        {measurementChartData.length > 1 && (
+        {sortedMeasurements.length > 0 && (
           <div className="space-y-2 pt-2 border-t border-slate-800/80">
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
@@ -304,13 +311,20 @@ export const FitnessTab: React.FC<FitnessTabProps> = ({
                     measPeriod === 'all' ? 'bg-cyan-600 text-white font-bold' : 'text-slate-400 hover:text-white'
                   }`}
                 >
-                  Tot
+                  365z
                 </button>
               </div>
             </div>
 
-            <div className="h-36 w-full">
-              <ResponsiveContainer width="100%" height="100%">
+            <div className="w-full">
+              <div className="text-sm text-cyan-200">
+              {(['greutate','talie'] as const).map(k=>{
+                const v=measurementChartData.flatMap(m=>m[k]===undefined?[]:[m[k]!]);
+                if(v.length<2)return <p key={k}>{k} · Sunt necesare două măsurători în interval.</p>;
+                const delta=v[v.length-1]-v[0];
+                return <p key={k}>{k} · {v[0]} → {v.at(-1)} ({delta>0?'+':''}{delta.toFixed(1)} {k==='greutate'?'kg':'cm'})</p>
+              })}
+              </div><ResponsiveContainer width="100%" height={160}>
                 <LineChart data={measurementChartData} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
                   <XAxis dataKey="date" stroke="#64748b" fontSize={10} tickLine={false} />
                   <YAxis stroke="#64748b" fontSize={10} tickLine={false} />

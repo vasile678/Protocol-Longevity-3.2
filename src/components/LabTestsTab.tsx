@@ -1,3 +1,4 @@
+import {PdfReader} from './Imports';
 import React, { useState, useMemo } from 'react';
 import {
   FlaskConical,
@@ -83,11 +84,11 @@ export const LabTestsTab: React.FC<LabTestsTabProps> = ({
 
   // Form states for lab result
   const [testDate, setTestDate] = useState(selectedDate);
-  const [testValue, setTestValue] = useState('65');
+  const [testValue, setTestValue] = useState('');
   const [testUnit, setTestUnit] = useState('mg/dL');
-  const [testRefInterval, setTestRefInterval] = useState('< 80 mg/dL');
-  const [testLaboratory, setTestLaboratory] = useState('Synevo');
-  const [testNotes, setTestNotes] = useState('Recoltare matinală à jeun');
+  const [testRefInterval, setTestRefInterval] = useState('');
+  const [testLaboratory, setTestLaboratory] = useState('');
+  const [testNotes, setTestNotes] = useState('');
   const [selectedDocId, setSelectedDocId] = useState<string>('');
 
   // Form states for document upload
@@ -172,7 +173,7 @@ export const LabTestsTab: React.FC<LabTestsTabProps> = ({
   }, [testValue, testUnit, testRefInterval, testLaboratory, currentBiomarker, userProfile, testDate]);
 
   const handleSaveResult = async () => {
-    if (!testValue || isNaN(parseFloat(testValue))) return;
+    if (!testDate || !testValue || !Number.isFinite(Number(testValue))) {alert('Verifică data și valoarea.');return;}
 
     const val = parseFloat(testValue);
     const newAlert = evaluateLabResultAlert({
@@ -250,7 +251,7 @@ export const LabTestsTab: React.FC<LabTestsTabProps> = ({
   };
 
   // Chart data
-  const chartData = biomarkerResults.map(r => ({
+  const chartData = biomarkerResults.filter(r=>r.unit===latestResult?.unit).map(r => ({
     date: r.testDate,
     valoare: r.value,
     unit: r.unit
@@ -317,6 +318,8 @@ export const LabTestsTab: React.FC<LabTestsTabProps> = ({
 
   return (
     <div className="space-y-4 pb-24 max-w-2xl mx-auto px-4 pt-2">
+      <PdfReader name={currentBiomarker.name} review={v=>{setTestValue(v);setTestUnit(currentBiomarker.unit);setTestRefInterval("");setTestLaboratory("");setTestNotes("");setTestDate("");setSelectedDocId("");setShowAddResultModal(true)}}/>
+      {biomarkerResults.length>1&&(()=>{const a=biomarkerResults.at(-2)!,b=latestResult;return <div className="journalBox"><h3>{currentBiomarker.name} · ultimele rezultate</h3>{a.testDate} · {a.value} {a.unit} → {b.testDate} · {b.value} {b.unit}<p>{a.unit===b.unit?"Diferență "+(b.value>a.value?"+":"")+(b.value-a.value).toFixed(2)+" "+b.unit:"Unități diferite · fără comparație numerică"}</p><small>Interval laborator · {b.referenceInterval||"neprecizat"}</small></div>})()}
       {/* Header & 6-Month Cadence Card */}
       <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 space-y-3">
         <div className="flex items-center justify-between flex-wrap gap-2">
@@ -344,7 +347,7 @@ export const LabTestsTab: React.FC<LabTestsTabProps> = ({
             </button>
             <button
               onClick={() => {
-                setTestUnit(currentBiomarker.unit);
+                setTestValue('');setTestUnit(currentBiomarker.unit);
                 setTestRefInterval(''); // Gol implicit conform cerinței (nu precompleta cu ținta de longevitate)
                 setShowAddResultModal(true);
               }}

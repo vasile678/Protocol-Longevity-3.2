@@ -1,3 +1,4 @@
+import {shift} from '../utils/period';
 import {scheduled} from '../utils/journal';
 import React, { useState } from 'react';
 import {
@@ -34,6 +35,7 @@ import { ReplaceBrandModal } from './ReplaceBrandModal';
 import { ReplaceBrandParams } from '../db';
 
 interface SupplementsTabProps {
+  history:import('../types/protocol').SupplementIntake[];
   selectedDate: string;
   userProfile: UserProfile;
   supplements: SupplementDefinition[];
@@ -46,7 +48,7 @@ interface SupplementsTabProps {
 }
 
 export const SupplementsTab: React.FC<SupplementsTabProps> = ({
-  selectedDate,
+  history,selectedDate,
   userProfile,
   supplements,
   supplementProducts = [],
@@ -116,7 +118,26 @@ export const SupplementsTab: React.FC<SupplementsTabProps> = ({
       </div>
 
       <section className="panel">
-        <h3 className="font-semibold">Jurnal · {selectedDate}</h3>
+        <details className="journalBox"><summary>Calendar, istoric și cicluri</summary>
+ <small>Ultimele 7 zile · estimare pe baza programului actual. Apasă din nou pe Luat sau Omis pentru anulare.</small>
+ {Array.from({length:7},(_,i)=>shift(selectedDate,-i)).map(d=>{
+ const plan=supplements.filter(it=>scheduled(it,d,userProfile));
+ const records=history.filter(i=>i.date===d);
+ const n=plan.filter(it=>records.some(r=>r.supplementId===it.id&&r.status==='taken')).length;
+ return <details key={d}><summary>{d} · {plan.length?n+'/'+plan.length+' · '+Math.round(n*100/plan.length)+'%':'Fără program'}</summary>
+ {records.map(r=><p key={r.id}>{supplements.find(it=>it.id===r.supplementId)?.name||r.supplementId} · {r.status==='taken'?'Luat':'Omis'}</p>)}</details>})}
+ {supplements.filter(it=>!userProfile.journalIds||userProfile.journalIds.includes(it.id)).map(it=>{
+ const cycle=userProfile.cycles?.[it.id];
+ return <details key={it.id}><summary>{it.name} · {cycle?cycle.on+' zile ON / '+cycle.off+' OFF':'Program standard'}</summary>
+ <form onSubmit={e=>{e.preventDefault();const fd=new FormData(e.currentTarget);
+ if(confirm('Aplici acest ciclu personal în zilele programate, în locul ciclului standard?'))onUpdateUserProfile({cycles:{...userProfile.cycles,[it.id]:{start:String(fd.get('start')),on:Number(fd.get('on')),off:Number(fd.get('off'))}}})}}>
+ <label>Început<input required type="date" name="start" defaultValue={cycle?.start||selectedDate}/></label>
+ <label>Zile ON<input type="number" name="on" min="1" max="365" required defaultValue={cycle?.on}/></label>
+ <label>Zile OFF<input type="number" name="off" min="1" max="365" required defaultValue={cycle?.off}/></label>
+ <button>Salvează ciclu</button>
+ {cycle&&<button type="button" onClick={()=>{const cycles={...userProfile.cycles};delete cycles[it.id];onUpdateUserProfile({cycles})}}>Standard</button>}</form></details>
+ })}</details>
+ <h3 className="font-semibold">Jurnal · {selectedDate}</h3>
         {(['dimineata','seara'] as const).map(slot => {
           const rows = supplements.filter(item => item.timing === slot && scheduled(item, selectedDate, userProfile));
           return rows.length > 0 && <div key={slot}>

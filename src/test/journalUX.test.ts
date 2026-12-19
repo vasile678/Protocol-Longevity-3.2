@@ -23,3 +23,27 @@ test('Preserve legacy schedules and respect opt-in and breaks', () => {
   assert.equal(scheduled(item,'2026-09-08',settings),false);
   assert.equal(scheduled(item,'2026-11-02',{...settings,journalIds:['sample']}),false);
 });
+
+import {shift,monday,average} from '../utils/period';
+import {calculateLongitudinalMetrics} from '../utils/longitudinalEngine';
+import type {MealEntry} from '../types/protocol';
+
+test('calendar handles year end, Sunday and daylight saving time',()=>{
+ assert.equal(shift('2026-01-01',-1),'2025-12-31');
+ assert.equal(monday('2026-03-29'),'2026-03-23');
+ assert.equal(shift('2026-03-29',1),'2026-03-30');
+});
+test('empty journal differs from recorded zero and excludes future days',()=>{
+ assert.equal(average([]),null);
+ const metric=calculateLongitudinalMetrics(7,[],[
+ {date:'2026-12-18',protein:0,fibre:0,calories:50},
+ {date:'2026-12-19',protein:50,fibre:6,calories:500},
+ {date:'2026-12-20',protein:99,fibre:6,calories:500}
+ ] as MealEntry[],[],[],[],[], '2026-12-19');
+ assert.equal(metric.mealDays,2);assert.equal(metric.averageProteinG,25);assert.equal(metric.sleepDays,0);
+});
+test('personal cycles respect opt-in, start, pause and restart',()=>{
+ const item={id:'a',scheduledDays:[0,1,2,3,4,5,6]} as SupplementDefinition;
+ const p={...profile,journalIds:['a'],cycles:{a:{start:'2026-12-15',on:2,off:1}}};
+ assert.deepEqual([14,15,16,17,18].map(n=>scheduled(item,'2026-12-'+n,p)),[false,true,true,false,true]);
+});
