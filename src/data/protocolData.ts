@@ -9,7 +9,9 @@ import {
 export const DEFAULT_USER_PROFILE: UserProfile = {
   id: 'primary_user',
   name: 'Utilizator Longevity',
-  weightKg: 78, // Greutate corporală configurabilă
+  setupPending: true,
+  journalIds: [],
+  weightKg: 0, // Greutate corporală configurabilă
   targetProteinGPerKg: 1.8, // Mediana țintei 1.6 - 2.2 g/kg/zi din protocol
   targetFibreG: 30, // Țintă minimă protocol: ≥30 g/zi
   fastingTargetHours: 16, // Protocol: 16:8
@@ -19,33 +21,15 @@ export const DEFAULT_USER_PROFILE: UserProfile = {
   tier3CycleStartDate: '2026-09-01', // Data de pornire a ciclului curent
   tier3WeeksOn: 8,
   tier3WeeksOff: 2,
-  healthGoals: [
-    'Maximizarea healthspan-ului și menținerea masei musculare funcționale',
-    'Sănătate metabolică, control glicemic (HbA1c < 5.3%) și ApoB < 65 mg/dL',
-    'Eficiență cardiovasculară Zone 2 & capacitate VO₂max optimă',
-    'Arhitectură de somn profund (NREM) și stabilitate circadiană'
-  ],
-  dietaryPreferences: [
-    'Fasting 16:8 (2 mese/zi în zilele normale)',
-    'OMAD opțional de 2×/săptămână când permite aportul proteic',
-    'Alimente integrale fără zahăr procesat',
-    'Psyllium 5 g/zi + legume fermentate în saramură'
-  ],
+  healthGoals: [],
+  dietaryPreferences: [],
   fitnessTargets: {
     weeklyStrengthSessions: 3,
     weeklyZone2Minutes: 120,
     weeklyVo2MaxSessions: 1,
     weeklyMobilitySessions: 3
   },
-  approvedProtocolAdjustments: [
-    {
-      id: 'adj_1',
-      date: '2026-09-01',
-      title: 'Validare programare Citicolină L/M/V',
-      description: 'Adoptare orar Luni/Miercuri/Vineri conform Secțiunii 5 din protocol',
-      status: 'approved'
-    }
-  ],
+  approvedProtocolAdjustments: [],
   dataRetentionDays: 0, // Nelimitat
   aiConsentGranted: false,
   updatedAt: new Date().toISOString()
@@ -646,3 +630,4 @@ export const DEFAULT_EXPERIMENTAL_INTERVENTIONS: ExperimentalIntervention[] = [
     reviewDate: '2026-11-01'
   }
 ];
+

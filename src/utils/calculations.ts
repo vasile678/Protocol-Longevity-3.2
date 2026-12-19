@@ -173,7 +173,7 @@ export function calculateWeeklyFitnessProgress(sessions: WorkoutSession[]) {
  * Formatare date în limba română
  */
 export function formatRomanianDate(dateStr: string): string {
-  const d = new Date(dateStr);
+  const d = new Date(dateStr+'T12:00:00');
   const options: Intl.DateTimeFormatOptions = {
     weekday: 'long',
     year: 'numeric',
@@ -184,7 +184,7 @@ export function formatRomanianDate(dateStr: string): string {
 }
 
 export function formatShortDate(dateStr: string): string {
-  const d = new Date(dateStr);
+  const d = new Date(dateStr+'T12:00:00');
   return d.toLocaleDateString('ro-RO', { day: 'numeric', month: 'short' });
 }
 
@@ -197,3 +197,4 @@ export function getWeekdayAbbr(dayIndex: number): string {
   const days = ['D', 'L', 'Ma', 'Mi', 'J', 'V', 'S'];
   return days[dayIndex] || '';
 }
+

@@ -33,6 +33,7 @@ import {
 } from '../utils/calculations';
 
 interface FitnessTabProps {
+  quick?: string; clearQuick?: () => void;
   selectedDate: string;
   workouts: WorkoutSession[];
   measurements: BodyMeasurement[];
@@ -42,6 +43,7 @@ interface FitnessTabProps {
 }
 
 export const FitnessTab: React.FC<FitnessTabProps> = ({
+  quick, clearQuick,
   selectedDate,
   workouts,
   measurements,
@@ -49,27 +51,24 @@ export const FitnessTab: React.FC<FitnessTabProps> = ({
   onDeleteWorkout,
   onAddMeasurement
 }) => {
-  const [showAddWorkoutModal, setShowAddWorkoutModal] = useState(false);
-  const [showAddMeasurementModal, setShowAddMeasurementModal] = useState(false);
+  const [showAddWorkoutModal, setShowAddWorkoutModal] = useState(quick === 'workout');
+  const [showAddMeasurementModal, setShowAddMeasurementModal] = useState(quick === 'measure');
 
   // Form states for workout
   const [workoutType, setWorkoutType] = useState<WorkoutType>('strength');
-  const [workoutTitle, setWorkoutTitle] = useState('Antrenament Forță Compus');
-  const [durationMinutes, setDurationMinutes] = useState('45');
+  const [workoutTitle, setWorkoutTitle] = useState('');
+  const [durationMinutes, setDurationMinutes] = useState('');
   const [avgHr, setAvgHr] = useState('');
-  const [rpe, setRpe] = useState('7');
-  const [strengthFocus, setStrengthFocus] = useState<Array<'picioare' | 'sold' | 'impins' | 'tras' | 'core' | 'grip'>>([
-    'picioare',
-    'impins'
-  ]);
+  const [rpe, setRpe] = useState('');
+  const [strengthFocus, setStrengthFocus] = useState<Array<'picioare' | 'sold' | 'impins' | 'tras' | 'core' | 'grip'>>([]);
   const [notes, setNotes] = useState('');
 
   // Form states for measurement
-  const [weightKg, setWeightKg] = useState('78');
-  const [waistCm, setWaistCm] = useState('84');
-  const [bodyFat, setBodyFat] = useState('15.5');
-  const [muscleMass, setMuscleMass] = useState('35.2');
-  const [vo2max, setVo2max] = useState('48');
+  const [weightKg, setWeightKg] = useState('');
+  const [waistCm, setWaistCm] = useState('');
+  const [bodyFat, setBodyFat] = useState('');
+  const [muscleMass, setMuscleMass] = useState('');
+  const [vo2max, setVo2max] = useState('');
 
   // Filter workouts for selected date vs all
   const todayWorkouts = workouts.filter(w => w.date === selectedDate);
@@ -83,16 +82,16 @@ export const FitnessTab: React.FC<FitnessTabProps> = ({
     await onAddWorkout({
       date: selectedDate,
       type: workoutType,
-      title: workoutTitle.trim() || 'Sesiune Antrenament',
-      durationMinutes: parseInt(durationMinutes, 10) || 30,
+      title: workoutTitle.trim() || ({strength:'Forță',zone2:'Zone 2',vo2max:'VO₂max',mobility:'Mobilitate'})[workoutType],
+      durationMinutes: Number(durationMinutes),
       avgHeartRate: avgHr ? parseInt(avgHr, 10) : undefined,
-      rpe: parseInt(rpe, 10) || 7,
+      rpe: rpe ? Number(rpe) : undefined,
       strengthFocus: workoutType === 'strength' ? strengthFocus : undefined,
       exercisesNotes: notes.trim(),
       completed: true
     });
-    setShowAddWorkoutModal(false);
-    setNotes('');
+    (setShowAddWorkoutModal(false), clearQuick?.());
+    setNotes(''); setWorkoutTitle(''); setDurationMinutes(''); setRpe(''); setAvgHr(''); setStrengthFocus([]);
   };
 
   const handleSaveMeasurement = async () => {
@@ -104,7 +103,8 @@ export const FitnessTab: React.FC<FitnessTabProps> = ({
       muscleMassKg: muscleMass ? parseFloat(muscleMass) : undefined,
       vo2maxEstimate: vo2max ? parseFloat(vo2max) : undefined
     });
-    setShowAddMeasurementModal(false);
+    setWeightKg(''); setWaistCm(''); setBodyFat(''); setMuscleMass(''); setVo2max('');
+    setShowAddMeasurementModal(false); clearQuick?.();
   };
 
   // Longitudinal Period state
@@ -413,7 +413,7 @@ export const FitnessTab: React.FC<FitnessTabProps> = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
           <div className="w-full max-w-sm rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-4 shadow-2xl">
             <h3 className="text-sm font-bold text-white uppercase tracking-wider">
-              Înregistrează Antrenament
+              Înregistrează Antrenament · {selectedDate}
             </h3>
 
             <div className="space-y-3 text-xs">
@@ -424,10 +424,7 @@ export const FitnessTab: React.FC<FitnessTabProps> = ({
                   onChange={e => {
                     const t = e.target.value as WorkoutType;
                     setWorkoutType(t);
-                    if (t === 'strength') setWorkoutTitle('Forță compusă (picioare/șold/împins)');
-                    if (t === 'zone2') setWorkoutTitle('Zone 2 Aerobic (ciclism/jogging)');
-                    if (t === 'vo2max') setWorkoutTitle('VO₂max Intervale Zone 5 (4×4)');
-                    if (t === 'mobility') setWorkoutTitle('Stabilitate & Mobilitate');
+                    setWorkoutTitle('');
                   }}
                   className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white"
                 >
@@ -438,6 +435,18 @@ export const FitnessTab: React.FC<FitnessTabProps> = ({
                 </select>
               </div>
 
+              <div className="flex gap-2 flex-wrap">{[15,30,45,60].map(n=>
+                <button key={n} className="chip" aria-pressed={durationMinutes===String(n)} onClick={()=>setDurationMinutes(String(n))}>{n} min</button>)}</div>
+                <div>
+                  <label className="text-slate-400 block mb-1 font-sans">Durată (min)</label>
+                  <input
+                    type="number"
+                    value={durationMinutes}
+                    onChange={e => setDurationMinutes(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                  />
+                </div>
+              <details className="space-y-3"><summary>Adaugă detalii (opțional)</summary>
               <div>
                 <label className="text-slate-400 block mb-1">Titlu sesiune</label>
                 <input
@@ -448,16 +457,7 @@ export const FitnessTab: React.FC<FitnessTabProps> = ({
                 />
               </div>
 
-              <div className="grid grid-cols-3 gap-2 font-mono">
-                <div>
-                  <label className="text-slate-400 block mb-1 font-sans">Durată (min)</label>
-                  <input
-                    type="number"
-                    value={durationMinutes}
-                    onChange={e => setDurationMinutes(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
-                  />
-                </div>
+              <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="text-slate-400 block mb-1 font-sans">HR mediu</label>
                   <input
@@ -522,17 +522,18 @@ export const FitnessTab: React.FC<FitnessTabProps> = ({
                   className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-white text-[11px]"
                 />
               </div>
+              </details>
             </div>
 
             <div className="flex gap-2 pt-2">
               <button
-                onClick={() => setShowAddWorkoutModal(false)}
+                onClick={() => (setShowAddWorkoutModal(false), clearQuick?.())}
                 className="w-1/2 py-2 rounded-lg bg-slate-800 text-slate-300 hover:text-white text-xs font-semibold"
               >
                 Anulează
               </button>
               <button
-                onClick={handleSaveWorkout}
+                disabled={!Number.isInteger(+durationMinutes) || +durationMinutes<1 || +durationMinutes>1440 || (!!rpe && (!Number.isInteger(+rpe)||+rpe<1||+rpe>10)) || (!!avgHr && +avgHr<=0)} onClick={handleSaveWorkout}
                 className="w-1/2 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold"
               >
                 Salvează Sesiune
@@ -547,7 +548,7 @@ export const FitnessTab: React.FC<FitnessTabProps> = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
           <div className="w-full max-w-sm rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-4 shadow-2xl">
             <h3 className="text-sm font-bold text-white uppercase tracking-wider">
-              Înregistrează Măsurătoare Corporală
+              Înregistrează Măsurătoare Corporală · {selectedDate}
             </h3>
 
             <div className="space-y-3 text-xs font-mono">
@@ -597,13 +598,13 @@ export const FitnessTab: React.FC<FitnessTabProps> = ({
 
             <div className="flex gap-2 pt-2">
               <button
-                onClick={() => setShowAddMeasurementModal(false)}
+                onClick={() => (setShowAddMeasurementModal(false), clearQuick?.())}
                 className="w-1/2 py-2 rounded-lg bg-slate-800 text-slate-300 hover:text-white text-xs font-semibold"
               >
                 Anulează
               </button>
               <button
-                onClick={handleSaveMeasurement}
+                disabled={![weightKg,waistCm,bodyFat,muscleMass,vo2max].some(Boolean) || [weightKg,waistCm,bodyFat,muscleMass,vo2max].some(v=>v && +v<=0) || +bodyFat>100} onClick={handleSaveMeasurement}
                 className="w-1/2 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold"
               >
                 Salvează Date
@@ -615,3 +616,4 @@ export const FitnessTab: React.FC<FitnessTabProps> = ({
     </div>
   );
 };
+

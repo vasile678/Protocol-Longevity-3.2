@@ -52,7 +52,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   // Form states for Personal Context & Targets
   const [userName, setUserName] = useState(userProfile.name || 'Utilizator Longevity');
-  const [weightKg, setWeightKg] = useState(userProfile.weightKg.toString());
+  const [weightKg, setWeightKg] = useState(userProfile.weightKg?.toString().replace(/^0$/, ''));
   const [proteinFactor, setProteinFactor] = useState(userProfile.targetProteinGPerKg.toString());
   const [fibreTarget, setFibreTarget] = useState(userProfile.targetFibreG.toString());
   const [fastingHours, setFastingHours] = useState(userProfile.fastingTargetHours.toString());
@@ -116,8 +116,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const handleSaveProfile = async () => {
     await onUpdateProfile({
+      setupPending: false,
       name: userName.trim() || 'Utilizator Longevity',
-      weightKg: parseFloat(weightKg) || 75,
+      weightKg: Number(weightKg) > 0 ? Number(weightKg) : 0,
       targetProteinGPerKg: parseFloat(proteinFactor) || 1.8,
       targetFibreG: parseFloat(fibreTarget) || 30,
       fastingTargetHours: parseInt(fastingHours, 10) || 16,
@@ -857,3 +858,4 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     </div>
   );
 };
+

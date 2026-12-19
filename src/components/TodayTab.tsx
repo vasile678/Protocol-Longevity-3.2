@@ -1,3 +1,4 @@
+import {scheduled} from '../utils/journal';
 import React, { useState } from 'react';
 import {
   Moon,
@@ -41,6 +42,8 @@ import {
 import { TabType } from './Navigation';
 
 interface TodayTabProps {
+  onPanels: (ids:string[])=>Promise<void>;
+  quick?: string; clearQuick?: () => void;
   selectedDate: string;
   dailyLog?: DailyLog;
   userProfile: UserProfile;
@@ -60,6 +63,7 @@ interface TodayTabProps {
 }
 
 export const TodayTab: React.FC<TodayTabProps> = ({
+  quick, clearQuick, onPanels,
   selectedDate,
   dailyLog,
   userProfile,
@@ -77,9 +81,9 @@ export const TodayTab: React.FC<TodayTabProps> = ({
   onUpdateInsightFeedback,
   onOpenSettings
 }) => {
-  const [isSleepModalOpen, setIsSleepModalOpen] = useState(false);
-  const [sleepHoursInput, setSleepHoursInput] = useState(dailyLog?.sleepHours?.toString() || '7.5');
-  const [sleepQualityInput, setSleepQualityInput] = useState(dailyLog?.sleepQuality?.toString() || '8');
+  const [isSleepModalOpen, setIsSleepModalOpen] = useState(quick === 'sleep');
+  const [sleepHoursInput, setSleepHoursInput] = useState(dailyLog?.sleepHours?.toString() || '');
+  const [sleepQualityInput, setSleepQualityInput] = useState(dailyLog?.sleepQuality?.toString() || '');
 
   // --- 1. KPI COMPUTATIONS ---
   // Sleep
@@ -106,7 +110,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
   // Supplements
   const targetDateObj = new Date(selectedDate);
   const scheduledToday = supplements.filter(s =>
-    isSupplementScheduledForDate(s, targetDateObj, userProfile.citicolineWeekdaySchedule)
+    scheduled(s, selectedDate, userProfile)
   );
   const getSupplementStatus = (id: string) => {
     const intake = intakes.find(i => i.supplementId === id);
@@ -141,7 +145,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
       title: 'Înregistrează somnul de noapte',
       description: 'Pilonul 1 — Durata și calitatea somnului guvernează recuperarea celulară.',
       actionLabel: 'Loghează somn',
-      onClick: () => setIsSleepModalOpen(true),
+      onClick: () => openSleep(),
       icon: Moon,
       urgencyColor: 'text-indigo-400 border-indigo-800/60 bg-indigo-950/40'
     });
@@ -151,8 +155,8 @@ export const TodayTab: React.FC<TodayTabProps> = ({
   if (pendingCount > 0) {
     generatedPriorities.push({
       id: 'pending-supps',
-      title: `Finalizează doza de suplimente (${pendingCount} rămase)`,
-      description: `${scheduledCount - pendingCount} administrate din ${scheduledCount} programate azi.`,
+      title: `Verifică jurnalul de suplimente (${pendingCount} rămase)`,
+      description: `${completedCount} administrate din ${scheduledCount} programate azi.`,
       actionLabel: 'Vezi protocol',
       onClick: () => onNavigateToTab('supplements'),
       icon: Pill,
@@ -165,13 +169,13 @@ export const TodayTab: React.FC<TodayTabProps> = ({
     generatedPriorities.push({
       id: 'first-meal',
       title: 'Înregistrează prima masă din zi',
-      description: `Țintă zilnică: ${proteinTarget.targetGrams}g proteină (${userProfile.weightKg} kg × ${userProfile.targetProteinGPerKg} g/kg).`,
+      description: !userProfile.weightKg ? 'Adaugă alimentele consumate.' : `Țintă zilnică: ${proteinTarget.targetGrams}g proteină (${userProfile.weightKg} kg × ${userProfile.targetProteinGPerKg} g/kg).`,
       actionLabel: 'Jurnal mese',
       onClick: () => onNavigateToTab('nutrition'),
       icon: Flame,
       urgencyColor: 'text-emerald-400 border-emerald-800/60 bg-emerald-950/40'
     });
-  } else if (totalProtein < proteinTarget.minGrams) {
+  } else if (userProfile.weightKg && totalProtein < proteinTarget.minGrams) {
     const deficit = proteinTarget.targetGrams - totalProtein;
     generatedPriorities.push({
       id: 'protein-deficit',
@@ -185,7 +189,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
   }
 
   // Priority: Workout
-  if (!hasWorkouts && generatedPriorities.length < 3) {
+  if (!hasWorkouts) {
     generatedPriorities.push({
       id: 'workout-today',
       title: 'Sesiune de activitate fizică',
@@ -198,7 +202,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
   }
 
   // Priority: Morning Circadian habits
-  if (!dailyLog?.morningLightMinutes && generatedPriorities.length < 3) {
+  if (!dailyLog?.morningLightMinutes) {
     generatedPriorities.push({
       id: 'morning-light',
       title: 'Expunere 10–20 min la lumină naturală',
@@ -211,7 +215,13 @@ export const TodayTab: React.FC<TodayTabProps> = ({
   }
 
   // Keep strictly max 3 items
-  const displayPriorities = generatedPriorities.slice(0, 3);
+  const hidden = userProfile.hiddenPanels ?? [];
+  const visible = (panel:string)=>!hidden.includes(panel);
+  const groups: Record<string,string> = {
+    'log-sleep':'Somn', 'first-meal':'Nutriție', 'protein-deficit':'Nutriție',
+    'workout-today':'Fitness', 'pending-supps':'Suplimente', 'morning-light':'Rutine'
+  };
+  const displayPriorities = generatedPriorities.filter(p=>visible(groups[p.id])).slice(0,3);
 
   // --- 3. RECENT LABS & TRENDS COMPACT SUMMARY ---
   // Sort labResults descending by testDate
@@ -229,6 +239,14 @@ export const TodayTab: React.FC<TodayTabProps> = ({
   const topInsight = aiInsights.length > 0 ? aiInsights[0] : null;
 
   // --- 5. SLEEP MODAL SAVE ---
+  const openSleep = () => {
+    setSleepHoursInput(dailyLog?.sleepHours?.toString() || '');
+    setSleepQualityInput(dailyLog?.sleepQuality?.toString() || '');
+    setIsSleepModalOpen(true);
+  };
+  const closeSleep = () => { setIsSleepModalOpen(false); clearQuick?.(); };
+  const validSleep = Number(sleepHoursInput)>0 && Number(sleepHoursInput)<=24 &&
+    (!sleepQualityInput || (Number.isInteger(Number(sleepQualityInput)) && Number(sleepQualityInput)>=1 && Number(sleepQualityInput)<=10));
   const handleSaveSleep = async () => {
     const hours = parseFloat(sleepHoursInput);
     const quality = parseInt(sleepQualityInput, 10);
@@ -236,7 +254,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
       sleepHours: isNaN(hours) ? undefined : hours,
       sleepQuality: isNaN(quality) ? undefined : quality
     });
-    setIsSleepModalOpen(false);
+    closeSleep();
   };
 
   return (
@@ -270,11 +288,23 @@ export const TodayTab: React.FC<TodayTabProps> = ({
         )}
       </div>
 
+      <details className="text-sm">
+        <summary>Personalizează ecranul Astăzi</summary>
+        <div className="panel grid grid-cols-2 sm:grid-cols-4">
+          {['Somn', 'Nutriție', 'Fitness', 'Suplimente', 'Rutine', 'Priorități', 'Analize', 'AI Coach'].map(panel=>
+            <label key={panel} className="flex items-center gap-2 min-h-11">
+              <input type="checkbox" checked={visible(panel)}
+                onChange={e=>onPanels(e.target.checked?hidden.filter(id=>id!==panel):[...hidden,panel])}/>
+              {panel}
+            </label>)}
+        </div>
+      </details>
       {/* 4 ESSENTIAL KPIS (2 columns on mobile, 4 columns on desktop) */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
         {/* KPI 1: SOMN */}
+        {visible('Somn') && (
         <button
-          onClick={() => setIsSleepModalOpen(true)}
+          onClick={() => openSleep()}
           className="text-left rounded-2xl bg-slate-900/80 border border-slate-800/90 hover:border-indigo-500/40 p-3 sm:p-3.5 flex flex-col justify-between transition-all hover:bg-slate-900 active:scale-[0.98]"
         >
           <div className="flex items-center justify-between w-full mb-2">
@@ -305,9 +335,10 @@ export const TodayTab: React.FC<TodayTabProps> = ({
               </span>
             </div>
           </div>
-        </button>
+        </button>)}
 
         {/* KPI 2: NUTRIȚIE (PROTEINĂ) */}
+        {visible('Nutriție') && (
         <button
           onClick={() => onNavigateToTab('nutrition')}
           className="text-left rounded-2xl bg-slate-900/80 border border-slate-800/90 hover:border-emerald-500/40 p-3 sm:p-3.5 flex flex-col justify-between transition-all hover:bg-slate-900 active:scale-[0.98]"
@@ -327,7 +358,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                 {hasMeals ? `${totalProtein}g` : 'Neînregistrat'}
               </span>
               <span className="text-[10px] text-slate-400 font-mono">
-                / {proteinTarget.targetGrams}g
+                {userProfile.weightKg > 0 && `/ ${proteinTarget.targetGrams}g`}
               </span>
             </div>
 
@@ -335,20 +366,21 @@ export const TodayTab: React.FC<TodayTabProps> = ({
             <div className="w-full bg-slate-950 h-1.5 rounded-full overflow-hidden mt-1.5 border border-slate-800">
               <div
                 className="h-full bg-gradient-to-r from-emerald-500 to-cyan-500 rounded-full transition-all duration-300"
-                style={{ width: `${hasMeals ? proteinPercent : 0}%` }}
+                style={{ width: `${hasMeals && userProfile.weightKg ? proteinPercent : 0}%` }}
               />
             </div>
 
             <div className="mt-1 flex items-center justify-between text-[10px]">
               <span className="text-slate-400 truncate">
-                {hasMeals ? `${totalCalories} kcal · ${proteinPercent}%` : '0 mese azi'}
+                {hasMeals ? !userProfile.weightKg ? `${totalCalories} kcal` : `${totalCalories} kcal · ${proteinPercent}%` : '0 mese azi'}
               </span>
               <ChevronRight className="w-3 h-3 text-slate-400 ml-1 shrink-0" />
             </div>
           </div>
-        </button>
+        </button>)}
 
         {/* KPI 3: ACTIVITATE / FITNESS */}
+        {visible('Fitness') && (
         <button
           onClick={() => onNavigateToTab('fitness')}
           className="text-left rounded-2xl bg-slate-900/80 border border-slate-800/90 hover:border-amber-500/40 p-3 sm:p-3.5 flex flex-col justify-between transition-all hover:bg-slate-900 active:scale-[0.98]"
@@ -376,9 +408,10 @@ export const TodayTab: React.FC<TodayTabProps> = ({
               <ChevronRight className="w-3 h-3 text-slate-400 ml-1 shrink-0" />
             </div>
           </div>
-        </button>
+        </button>)}
 
         {/* KPI 4: SUPLIMENTE */}
+        {visible('Suplimente') && (
         <button
           onClick={() => onNavigateToTab('supplements')}
           className="text-left rounded-2xl bg-slate-900/80 border border-slate-800/90 hover:border-cyan-500/40 p-3 sm:p-3.5 flex flex-col justify-between transition-all hover:bg-slate-900 active:scale-[0.98]"
@@ -413,10 +446,11 @@ export const TodayTab: React.FC<TodayTabProps> = ({
               <ChevronRight className="w-3 h-3 text-slate-400 ml-1 shrink-0" />
             </div>
           </div>
-        </button>
+        </button>)}
       </div>
 
       {/* QUICK CIRCADIAN HABITS (Inline 1-tap toggles) */}
+        {visible('Rutine') && (
       <div className="rounded-xl bg-slate-900/60 border border-slate-800/80 p-2 sm:p-2.5">
         <div className="flex items-center justify-between text-[11px] text-slate-400 mb-2 px-1">
           <span className="font-semibold uppercase tracking-wider text-[10px]">
@@ -477,9 +511,10 @@ export const TodayTab: React.FC<TodayTabProps> = ({
             </span>
           </button>
         </div>
-      </div>
+      </div>)}
 
       {/* PRIORITĂȚILE ZILEI (MAXIMUM 3 RELEVANTE) */}
+        {visible('Priorități') && (
       <div className="rounded-2xl bg-slate-900/80 border border-slate-800/90 p-3.5 sm:p-4 space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -489,7 +524,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
             </h3>
           </div>
           <span className="text-[11px] font-mono text-slate-400">
-            {displayPriorities.length > 0 ? `${displayPriorities.length} acțiuni prioritare` : 'Protocol complet'}
+            {displayPriorities.length > 0 ? `${displayPriorities.length} acțiuni prioritare` : 'Nicio prioritate'}
           </span>
         </div>
 
@@ -531,14 +566,15 @@ export const TodayTab: React.FC<TodayTabProps> = ({
           <div className="p-3.5 rounded-xl bg-emerald-950/30 border border-emerald-800/40 text-emerald-200 text-xs flex items-center gap-2.5">
             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
             <div>
-              <p className="font-semibold text-emerald-300">Toate prioritățile esențiale sunt îndeplinite!</p>
-              <p className="text-[11px] text-emerald-400/80">Protocolul zilei este respectat. Menține stabilitatea circadiană și relaxarea de seară.</p>
+              <p className="font-semibold text-emerald-300">Nicio acțiune în așteptare.</p>
+              <p className="text-[11px] text-emerald-400/80">Sunt afișate doar activitățile selectate.</p>
             </div>
           </div>
         )}
-      </div>
+      </div>)}
 
       {/* ANALIZE & TENDINȚE (Compact Lab Summary) */}
+        {visible('Analize') && (
       <div className="rounded-2xl bg-slate-900/80 border border-slate-800/90 p-3.5 sm:p-4 space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -604,9 +640,10 @@ export const TodayTab: React.FC<TodayTabProps> = ({
             </button>
           </div>
         )}
-      </div>
+      </div>)}
 
       {/* AI COACH (Single Short Insight) */}
+        {visible('AI Coach') && (
       <div className="rounded-2xl bg-gradient-to-br from-slate-900/90 via-slate-900/80 to-cyan-950/20 border border-cyan-900/40 p-3.5 sm:p-4 space-y-2.5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -684,7 +721,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
             </button>
           </div>
         )}
-      </div>
+      </div>)}
 
       {/* SLEEP MODAL (Clean, inline, fast modal for iPhone & Desktop) */}
       {isSleepModalOpen && (
@@ -693,10 +730,10 @@ export const TodayTab: React.FC<TodayTabProps> = ({
             <div className="flex items-center justify-between border-b border-slate-800 pb-2">
               <div className="flex items-center gap-2 text-indigo-400">
                 <Moon className="w-4 h-4" />
-                <h3 className="text-sm font-bold text-white">Înregistrare Somn Nocturn</h3>
+                <h3 className="text-sm font-bold text-white">Înregistrare Somn Nocturn · {selectedDate}</h3>
               </div>
               <button
-                onClick={() => setIsSleepModalOpen(false)}
+                onClick={() => closeSleep()}
                 className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800"
               >
                 <X className="w-4 h-4" />
@@ -711,8 +748,8 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                 <input
                   type="number"
                   step="0.1"
-                  min="3"
-                  max="14"
+                  min="0.1"
+                  max="24"
                   value={sleepHoursInput}
                   onChange={e => setSleepHoursInput(e.target.value)}
                   className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500 font-mono"
@@ -726,7 +763,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
 
               <div>
                 <label className="text-xs text-slate-300 block mb-1">
-                  Calitate percepută (1–10)
+                  Calitate percepută (1–10, opțional)
                 </label>
                 <input
                   type="number"
@@ -743,14 +780,14 @@ export const TodayTab: React.FC<TodayTabProps> = ({
             <div className="flex gap-2 pt-1">
               <button
                 type="button"
-                onClick={() => setIsSleepModalOpen(false)}
+                onClick={() => closeSleep()}
                 className="flex-1 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition-colors"
               >
                 Anulează
               </button>
               <button
                 type="button"
-                onClick={handleSaveSleep}
+                disabled={!validSleep} onClick={handleSaveSleep}
                 className="flex-1 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold transition-colors"
               >
                 Salvează Somn
@@ -762,3 +799,4 @@ export const TodayTab: React.FC<TodayTabProps> = ({
     </div>
   );
 };
+

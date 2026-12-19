@@ -22,6 +22,9 @@ import { MealEntry, FoodItem, UserProfile } from '../types/protocol';
 import { calculateProteinTargets } from '../utils/calculations';
 
 interface NutritionTabProps {
+  onFavorites: (ids: string[]) => Promise<void>;
+  onRepeat: (entries: MealEntry[]) => Promise<void>;
+  quick?: string; clearQuick?: () => void;
   selectedDate: string;
   userProfile: UserProfile;
   meals: MealEntry[];
@@ -33,6 +36,7 @@ interface NutritionTabProps {
 }
 
 export const NutritionTab: React.FC<NutritionTabProps> = ({
+  quick, clearQuick, onFavorites, onRepeat,
   selectedDate,
   userProfile,
   meals,
@@ -42,13 +46,29 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
   onDeleteMealEntry,
   onAddCustomFood
 }) => {
-  const [showAddModal, setShowAddModal] = useState(false);
+  const [showAddModal, setShowAddModal] = useState(quick === 'food');
   const [showCustomFoodModal, setShowCustomFoodModal] = useState(false);
 
   // Form states
   const [selectedFoodId, setSelectedFoodId] = useState<string>(availableFoods[0]?.id || '');
   const [selectedMealType, setSelectedMealType] = useState<'masa1' | 'masa2' | 'omad' | 'snack'>('masa1');
-  const [gramsInput, setGramsInput] = useState<string>('150');
+  const [gramsInput, setGramsInput] = useState<string>('');
+
+  const [query, setQuery] = useState('');
+  const [busy, setBusy] = useState(false);
+  const closeFood = () => { setShowAddModal(false); setQuery(''); setGramsInput(''); clearQuick?.(); };
+  const favorites = userProfile.favoriteFoodIds || [];
+  const normalize = (s:string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  const matches = (q:string) => availableFoods.filter(f => normalize(f.name).includes(normalize(q.trim())));
+  const previous = allRecentMeals.filter(m=>m.date<selectedDate)
+    .sort((a,b)=>b.date.localeCompare(a.date)||b.createdAt.localeCompare(a.createdAt));
+  const recent = [...new Set(previous.map(m=>m.foodName))];
+  const last = previous.filter(m=>m.date===previous[0]?.date && m.mealType===previous[0]?.mealType);
+  const repeat = async () => {
+    if (busy || !confirm('Adaugi în '+selectedDate+'?\n'+last.map(m=>m.foodName+' · '+m.grams+' g').join('\n'))) return;
+    setBusy(true);
+    try { await onRepeat(last); } finally { setBusy(false); }
+  };
 
   // Custom food states
   const [customName, setCustomName] = useState('');
@@ -78,7 +98,10 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
     const food = availableFoods.find(f => f.id === selectedFoodId);
     if (!food) return;
 
-    const grams = parseFloat(gramsInput) || 100;
+    const grams = Number(gramsInput);
+    if (busy || !(grams>=1 && grams<=2000)) return;
+    setBusy(true);
+    try {
     const ratio = grams / 100;
 
     await onAddMealEntry({
@@ -95,7 +118,8 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
       uncertainty: '±5% estimare analitică'
     });
 
-    setShowAddModal(false);
+    closeFood();
+    } finally { setBusy(false); }
   };
 
   const handleSaveCustomFood = async () => {
@@ -192,7 +216,7 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
               Nutriție · Ținte de Longevitate
             </h2>
             <p className="text-[11px] text-slate-400">
-              2 mese/zi normale · OMAD 2×/săpt opțional · Fasting 16:8
+              Jurnal · {selectedDate}
             </p>
           </div>
           <button
@@ -203,8 +227,9 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
           </button>
         </div>
 
+        {last.length>0 && <button className="chip" disabled={busy} onClick={repeat}>Repetă ultima masă · {last[0].date} ({last.length})</button>}
         {/* 4 Macros Cards */}
-        <div className="grid grid-cols-4 gap-2 text-center pt-1 font-mono">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center pt-1 font-mono">
           <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800/80">
             <span className="text-[10px] text-slate-400 uppercase font-sans block">Calorii</span>
             <span className="text-base font-bold text-white">{totalCalories}</span>
@@ -213,7 +238,7 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
           <div className="p-2.5 rounded-xl bg-slate-950 border border-emerald-900/40">
             <span className="text-[10px] text-emerald-400 uppercase font-sans block">Proteină</span>
             <span className="text-base font-bold text-emerald-300">{totalProtein}g</span>
-            <span className="text-[9px] text-slate-400 block font-sans">/ {proteinTarget.targetGrams}g</span>
+            <span className="text-[9px] text-slate-400 block font-sans">{userProfile.weightKg>0 && `/ ${proteinTarget.targetGrams}g`}</span>
           </div>
           <div className="p-2.5 rounded-xl bg-slate-950 border border-cyan-900/40">
             <span className="text-[10px] text-cyan-400 uppercase font-sans block">Fibre</span>
@@ -227,7 +252,7 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
           </div>
         </div>
 
-        {/* Detailed protein formula */}
+        {userProfile.weightKg>0 ? (
         <div className="space-y-1 pt-1 text-xs">
           <div className="flex justify-between">
             <span className="text-slate-300 font-medium">Progres Proteină:</span>
@@ -243,8 +268,10 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
             Formula: {proteinTarget.formula}
           </p>
         </div>
+        ) : <p className="text-sm text-slate-400">Pentru ținta de proteine, adaugă greutatea în Setări și Date.</p>}
       </div>
 
+      <details className="panel"><summary>Fasting 16:8</summary>
       {/* Fasting 16:8 Tracker */}
       <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 space-y-2">
         <div className="flex items-center justify-between">
@@ -281,6 +308,7 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
         </div>
       </div>
 
+      </details>
       {/* Quick Add Staple Foods Pills */}
       <div className="space-y-2">
         <div className="flex items-center justify-between text-xs font-semibold text-slate-300">
@@ -294,13 +322,16 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
         </div>
         <div className="flex items-center gap-1.5 overflow-x-auto pb-2 scrollbar-none">
           {availableFoods
-            .filter(f => f.isStaple)
-            .slice(0, 8)
+            .filter(f => favorites.includes(f.id) || recent.includes(f.name) || f.isStaple)
+            .sort((a,b)=>Number(favorites.includes(b.id))-Number(favorites.includes(a.id)) ||
+              (recent.includes(a.name)?recent.indexOf(a.name):Infinity)-(recent.includes(b.name)?recent.indexOf(b.name):Infinity))
+            .slice(0, Math.max(8, favorites.length))
             .map(food => (
               <button
                 key={food.id}
                 onClick={() => {
                   setSelectedFoodId(food.id);
+                  setGramsInput(previous.find(m=>m.foodName===food.name)?.grams.toString() || '');
                   setShowAddModal(true);
                 }}
                 className="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-[11px] font-medium text-slate-300 hover:text-white hover:border-slate-700 whitespace-nowrap shrink-0 transition-colors"
@@ -476,7 +507,7 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
           <div className="w-full max-w-sm rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-4 shadow-2xl">
             <h3 className="text-sm font-bold text-white uppercase tracking-wider">
-              Înregistrează Aliment în Jurnal
+              Înregistrează Aliment în Jurnal · {selectedDate}
             </h3>
 
             <div className="space-y-3 text-xs">
@@ -496,12 +527,16 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
 
               <div>
                 <label className="text-slate-400 block mb-1">Aliment</label>
+                <input type="search" className="mb-2 w-full bg-slate-950 p-2 rounded-lg" aria-label="Caută aliment" placeholder="Caută aliment" value={query} onChange={e=>{
+                  setQuery(e.target.value); setSelectedFoodId(matches(e.target.value)[0]?.id || ''); setGramsInput('');
+                }}/>
+                {!selectedFoodId && <p role="status">Niciun rezultat</p>}
                 <select
                   value={selectedFoodId}
-                  onChange={e => setSelectedFoodId(e.target.value)}
+                  onChange={e => {setSelectedFoodId(e.target.value); setGramsInput("");}}
                   className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white"
                 >
-                  {availableFoods.map(f => (
+                  {matches(query).map(f => (
                     <option key={f.id} value={f.id}>
                       {f.name} ({f.caloriesPer100g} kcal / {f.proteinPer100g}g P / {f.fibrePer100g}g Fibra per 100g)
                     </option>
@@ -511,6 +546,11 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
 
               <div>
                 <label className="text-slate-400 block mb-1">Cantitate (grame)</label>
+                <div className="flex flex-wrap gap-1 mb-2">
+                  {[100,150,200,300,500].map(g=><button key={g} className="chip" aria-pressed={Number(gramsInput)===g} onClick={()=>setGramsInput(String(g))}>{g} g</button>)}
+                  {selectedFoodId && <button className="chip" aria-pressed={favorites.includes(selectedFoodId)}
+                    onClick={()=>onFavorites(favorites.includes(selectedFoodId)?favorites.filter(id=>id!==selectedFoodId):[...favorites,selectedFoodId])}>★ Favorite</button>}
+                </div>
                 <input
                   type="number"
                   min="1"
@@ -525,13 +565,13 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
 
             <div className="flex gap-2 pt-2">
               <button
-                onClick={() => setShowAddModal(false)}
+                onClick={() => closeFood()}
                 className="w-1/2 py-2 rounded-lg bg-slate-800 text-slate-300 hover:text-white text-xs font-semibold"
               >
                 Anulează
               </button>
               <button
-                onClick={handleSaveMealEntry}
+                disabled={busy || !selectedFoodId || !(+gramsInput>=1 && +gramsInput<=2000)} onClick={handleSaveMealEntry}
                 className="w-1/2 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold"
               >
                 Salvează Masă
@@ -624,3 +664,4 @@ export const NutritionTab: React.FC<NutritionTabProps> = ({
     </div>
   );
 };
+

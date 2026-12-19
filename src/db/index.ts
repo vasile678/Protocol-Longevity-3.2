@@ -154,26 +154,6 @@ export async function initializeDatabase(): Promise<void> {
     await db.experimentalInterventions.bulkPut(DEFAULT_EXPERIMENTAL_INTERVENTIONS);
   }
 
-  // Asigură înregistrarea zilei curente dacă nu există
-  const todayStr = new Date().toISOString().split('T')[0];
-  const existingLog = await db.dailyLogs.get(todayStr);
-  if (!existingLog) {
-    await db.dailyLogs.put({
-      date: todayStr,
-      sleepHours: 7.5,
-      sleepQuality: 8,
-      bedtime: '22:30',
-      wakeTime: '06:30',
-      morningLightMinutes: 15,
-      morningHydrationDone: true,
-      morningCoffeeDone: true,
-      eveningWindDownDone: false,
-      subjectiveEnergy: 8,
-      subjectiveRecovery: 8,
-      updatedAt: new Date().toISOString()
-    });
-  }
-
   // Asigură că rezultatele de laborator existente au alerte calculate și persistate cu noua structură decuplată
   const existingResults = await db.labResults.toArray();
   const allBios = await db.biomarkerDefinitions.toArray();
@@ -723,4 +703,5 @@ export async function replaceSupplementBrand(params: ReplaceBrandParams): Promis
 
   return newProduct;
 }
+
 

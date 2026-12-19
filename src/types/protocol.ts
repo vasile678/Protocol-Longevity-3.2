@@ -21,6 +21,10 @@ export interface FitnessTargets {
 }
 
 export interface UserProfile {
+  hiddenPanels?: string[];
+  journalIds?: string[];
+  setupPending?: boolean;
+  favoriteFoodIds?: string[];
   id: string; // 'primary_user'
   name: string;
   weightKg: number; // For dynamic protein target calculation
@@ -378,3 +382,4 @@ export interface ExportBackupPayload {
   protocolVersions?: ProtocolVersionRecord[];
   supplementProductVersions?: SupplementProductVersion[];
 }
+

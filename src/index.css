@@ -46,3 +46,13 @@ body {
     font-size: 16px !important;
   }
 }
+
+.panel { padding: 1rem; border: 1px solid #27374d; background: #101a2b; border-radius: 1rem; font-size: .875rem; }
+.panel > * + * { margin-top: .75rem; }
+.panel p { line-height: 1.5; }
+.chip, main summary { cursor: pointer; min-height: 44px; padding: .65rem .8rem; color: #a5f3fc; font-weight: 600; font-size: .875rem; }
+.chip { background: #102b3c; border: 1px solid #23516a; border-radius: .8rem; }
+.chip[aria-pressed=true], .chip[aria-expanded=true] { color: #082030; background: #67e8f9; }
+button:disabled { opacity: .48; cursor: not-allowed; }
+button:focus-visible, summary:focus-visible { outline: 2px solid #67e8f9; outline-offset: 2px; }
+main .fixed.inset-0 > div { max-height: calc(100dvh - 2rem); overflow-y: auto; overscroll-behavior: contain; }

@@ -79,7 +79,7 @@ export function generateDeterministicInsights(ctx: InsightContext): AIInsight[] 
 
   // 2. FUNDAMENTAL TIER 1: NUTRIȚIE (PROTEINĂ ȘI FIBRE)
   if (todayMeals.length > 0) {
-    if (totalProtein < proteinTarget.minGrams) {
+    if (userProfile.weightKg > 0 && totalProtein < proteinTarget.minGrams) {
       const deficit = Math.round(proteinTarget.targetGrams - totalProtein);
       insights.push({
         id: `det_protein_${today}`,
@@ -166,3 +166,4 @@ export function generateDeterministicInsights(ctx: InsightContext): AIInsight[] 
 
   return insights.slice(0, 3);
 }
+

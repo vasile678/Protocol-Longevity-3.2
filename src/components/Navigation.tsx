@@ -1,3 +1,4 @@
+import { localDay } from '../utils/journal';
 import React from 'react';
 import {
   Calendar,
@@ -42,21 +43,21 @@ export const TopBar: React.FC<{
 }) => {
   const handlePrevDay = () => {
     const d = new Date(selectedDate);
-    d.setDate(d.getDate() - 1);
+    d.setUTCDate(d.getUTCDate() - 1);
     onDateChange(d.toISOString().split('T')[0]);
   };
 
   const handleNextDay = () => {
     const d = new Date(selectedDate);
-    d.setDate(d.getDate() + 1);
+    d.setUTCDate(d.getUTCDate() + 1);
     onDateChange(d.toISOString().split('T')[0]);
   };
 
   const handleTodayClick = () => {
-    onDateChange(new Date().toISOString().split('T')[0]);
+    onDateChange(localDay());
   };
 
-  const isToday = selectedDate === new Date().toISOString().split('T')[0];
+  const isToday = selectedDate === localDay();
 
   return (
     <header className="sticky top-0 z-40 bg-[#080c14]/95 backdrop-blur-md border-b border-slate-800/80 ios-header-padding pl-[max(env(safe-area-inset-left,0px),0.75rem)] pr-[max(env(safe-area-inset-right,0px),0.75rem)] px-3 sm:px-4">
@@ -186,3 +187,4 @@ export const BottomTabBar: React.FC<{
     </nav>
   );
 };
+

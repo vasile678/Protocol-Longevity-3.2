@@ -1,3 +1,4 @@
+import {scheduled} from '../utils/journal';
 import React, { useState } from 'react';
 import {
   CheckCircle2,
@@ -114,6 +115,40 @@ export const SupplementsTab: React.FC<SupplementsTabProps> = ({
         </div>
       </div>
 
+      <section className="panel">
+        <h3 className="font-semibold">Jurnal · {selectedDate}</h3>
+        {(['dimineata','seara'] as const).map(slot => {
+          const rows = supplements.filter(item => item.timing === slot && scheduled(item, selectedDate, userProfile));
+          return rows.length > 0 && <div key={slot}>
+            <h4 className="text-cyan-300">{slot==='dimineata'?'Dimineața':'Seara'} · {rows.filter(i=>getStatus(i.id)==='taken').length}/{rows.length} luate</h4>
+            {rows.map(item=><div key={item.id} className="border-t border-slate-800 py-2 flex flex-wrap items-center gap-2">
+              <div className="flex-1 min-w-36"><strong>{item.name}</strong><p>{item.doseDescription}</p>
+                {item.reviewWarning && <p className="text-xs text-amber-300">{item.reviewWarning}</p>}
+              </div>
+              {(['taken','skipped'] as const).map(status=>{
+                const label=status==='taken'?'Luat':'Omis';
+                return <button key={status} aria-label={item.name+' · '+label} className="chip"
+                  aria-pressed={getStatus(item.id)===status} onClick={()=>onToggleIntake(item.id,status)}>{label}</button>;
+              })}
+            </div>)}
+          </div>;
+        })}
+        {!supplements.some(i=>scheduled(i,selectedDate,userProfile)) && <p>Nimic programat pentru această zi.</p>}
+        <details>
+          <summary>Alege suplimentele urmărite</summary>
+          <p>Selecția modifică jurnalul, fără a șterge istoricul. Verifică dozele și orarul în protocol.</p>
+          {supplements.map(item=>{
+            const ids=userProfile.journalIds ?? supplements.map(i=>i.id);
+            return <label key={item.id} className="flex items-center gap-3 min-h-11">
+              <input type="checkbox" checked={ids.includes(item.id)} onChange={e=>onUpdateUserProfile({
+                journalIds:e.target.checked ? [...ids,item.id] : ids.filter(id=>id!==item.id)
+              })}/>{item.name}
+            </label>;
+          })}
+        </details>
+      </section>
+      <details className="panel">
+        <summary>Protocol complet · ciclare, orar și produse</summary>
       {/* Experimental Tier 3 Cycling Card */}
       <div className="rounded-2xl bg-gradient-to-br from-purple-950/40 via-slate-900 to-slate-950 border border-purple-800/40 p-4 space-y-3">
         <div className="flex items-center justify-between">
@@ -261,11 +296,7 @@ export const SupplementsTab: React.FC<SupplementsTabProps> = ({
 
         <div className="grid gap-2">
           {morningSupps.map(supp => {
-            const isScheduledToday = isSupplementScheduledForDate(
-              supp,
-              targetDateObj,
-              userProfile.citicolineWeekdaySchedule
-            );
+            const isScheduledToday = scheduled(supp, selectedDate, userProfile);
             const status = getStatus(supp.id);
 
             return (
@@ -430,7 +461,7 @@ export const SupplementsTab: React.FC<SupplementsTabProps> = ({
 
         <div className="grid gap-2">
           {eveningSupps.map(supp => {
-            const isScheduledToday = isSupplementScheduledForDate(supp, targetDateObj);
+            const isScheduledToday = scheduled(supp, selectedDate, userProfile);
             const status = getStatus(supp.id);
 
             return (
@@ -573,6 +604,7 @@ export const SupplementsTab: React.FC<SupplementsTabProps> = ({
         </div>
       </div>
 
+      </details>
       {/* Modal Editare Supliment */}
       {editingSupplement && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
@@ -697,3 +729,4 @@ export const SupplementsTab: React.FC<SupplementsTabProps> = ({
     </div>
   );
 };
+

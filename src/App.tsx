@@ -1,3 +1,4 @@
+import { localDay } from './utils/journal';
 /**
  * LONGEVITY 3.2 — PERSONAL HEALTHSPAN OS
  * Master Application Shell
@@ -53,9 +54,26 @@ import { evaluateLabResultAlert } from './utils/labAlertsEngine';
 export default function App() {
   const [currentTab, setCurrentTab] = useState<TabType>('today');
   const [selectedDate, setSelectedDate] = useState<string>(() => {
-    return new Date().toISOString().split('T')[0];
+    return localDay();
   });
 
+  const [quick, setQuick] = useState('');
+  const [menu, setMenu] = useState(false);
+  const [readyDate, setReadyDate] = useState('');
+  const [today, setToday] = useState(localDay);
+  useEffect(() => {
+    const tick = () => setToday(localDay());
+    const timer = setInterval(tick, 30000);
+    window.addEventListener('focus', tick);
+    return () => { clearInterval(timer); window.removeEventListener('focus', tick); };
+  }, []);
+  const switchTab = (tab: TabType, action = '') => {
+    if (tab === 'today' && !action) setSelectedDate(localDay());
+    setMenu(false);
+    setQuick(action);
+    setCurrentTab(tab);
+    window.scrollTo(0,0);
+  };
   const [isDbReady, setIsDbReady] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isPWAInstallModalOpen, setIsPWAInstallModalOpen] = useState(false);
@@ -85,52 +103,70 @@ export default function App() {
   const { isInstallable, isIOS, install } = usePWAInstall();
 
   // Load all records for selectedDate from IndexedDB
+  const revision = React.useRef(0);
+  const [failed, setFailed] = useState(false);
   const reloadData = useCallback(async () => {
+    const request = ++revision.current;
+    setFailed(false);
     try {
       // 1. Verificare persistență locală IndexedDB
       const persistCheck = await verifyPersistence();
+      if (request !== revision.current) return;
       setIsMemoryActive(persistCheck.verified);
 
       const profile = (await db.userProfile.get('primary_user')) || DEFAULT_USER_PROFILE;
+      if (request !== revision.current) return;
       setUserProfile(profile);
 
       const log = await db.dailyLogs.get(selectedDate);
+      if (request !== revision.current) return;
       setDailyLog(log);
 
       const allLogs = await db.dailyLogs.toArray();
 
       const meals = await db.mealEntries.where('date').equals(selectedDate).toArray();
+      if (request !== revision.current) return;
       setTodayMeals(meals);
 
       const allMeals = await db.mealEntries.toArray();
+      if (request !== revision.current) return;
       setAllRecentMeals(allMeals);
 
       const foods = await db.foodItems.toArray();
+      if (request !== revision.current) return;
       setAvailableFoods(foods);
 
       const supps = await db.supplementDefinitions.toArray();
+      if (request !== revision.current) return;
       setSupplements(supps);
 
       const prods = await db.supplementProductVersions.toArray();
+      if (request !== revision.current) return;
       setSupplementProducts(prods);
 
       const intakesList = await db.supplementIntakes.where('date').equals(selectedDate).toArray();
+      if (request !== revision.current) return;
       setIntakes(intakesList);
       const allIntakes = await db.supplementIntakes.toArray();
 
       const workoutList = await db.workoutSessions.toArray();
+      if (request !== revision.current) return;
       setWorkouts(workoutList);
 
       const measurementList = await db.bodyMeasurements.toArray();
+      if (request !== revision.current) return;
       setMeasurements(measurementList);
 
       const bioList = await db.biomarkerDefinitions.toArray();
+      if (request !== revision.current) return;
       setBiomarkers(bioList);
 
       const resultsList = await db.labResults.toArray();
+      if (request !== revision.current) return;
       setLabResults(resultsList);
 
       const docsList = await db.labDocuments.toArray();
+      if (request !== revision.current) return;
       setLabDocuments(docsList);
 
       const allStoredInsights = await db.aiInsights.toArray();
@@ -139,9 +175,12 @@ export default function App() {
       // Calculează metricile longitudinale (7z și 30z) și deviațiile
       const m7 = calculateLongitudinalMetrics(7, allLogs, allMeals, workoutList, allIntakes, measurementList, allStoredInsights, selectedDate);
       const m30 = calculateLongitudinalMetrics(30, allLogs, allMeals, workoutList, allIntakes, measurementList, allStoredInsights, selectedDate);
+      if (request !== revision.current) return;
       setLongitudinalMetrics7d(m7);
+      if (request !== revision.current) return;
       setLongitudinalMetrics30d(m30);
       const shifts = identifyLongitudinalShifts(m7, m30);
+      if (request !== revision.current) return;
       setLongitudinalShifts(shifts);
 
       // If no insights exist for today yet, generate deterministic ones initially
@@ -163,8 +202,11 @@ export default function App() {
         }
       }
 
+      if (request !== revision.current) return;
       setAiInsights(insightsList);
+      setReadyDate(selectedDate);
     } catch (err) {
+      if (request === revision.current) setFailed(true);
       console.error('Eroare la încărcarea datelor din IndexedDB:', err);
     }
   }, [selectedDate]);
@@ -475,7 +517,7 @@ export default function App() {
       {/* Top Bar Navigation */}
       <TopBar
         selectedDate={selectedDate}
-        onDateChange={setSelectedDate}
+        onDateChange={date => { setQuick(""); setMenu(false); setSelectedDate(date); }}
         onOpenSettings={() => setIsSettingsOpen(true)}
         isInstallable={isInstallable || isIOS}
         onInstallApp={handleInstallApp}
@@ -490,8 +532,40 @@ export default function App() {
           </div>
         )}
 
-        {currentTab === 'today' && (
-          <TodayTab
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <label className={selectedDate === today ? "text-slate-300 text-sm" : "text-amber-300 text-sm"}>
+            {selectedDate !== today && <strong className="block">Editezi altă zi</strong>}
+            <input type="date" aria-label="Data jurnalului" value={selectedDate} className="bg-transparent [color-scheme:dark]"
+              onChange={e => { if (e.target.value) { setQuick(''); setSelectedDate(e.target.value); } }} />
+          </label>
+          <button className="chip" aria-expanded={menu} onClick={() => setMenu(!menu)}>＋ Adaugă</button>
+        </div>
+        {menu && <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-4">
+          <button className="chip" onClick={()=>switchTab('today','sleep')}>Somn</button>
+          <button className="chip" onClick={()=>switchTab('nutrition','food')}>Aliment</button>
+          <button className="chip" onClick={()=>switchTab('fitness','measure')}>Măsurătoare</button>
+          <button className="chip" onClick={()=>switchTab('fitness','workout')}>Antrenament</button>
+          <button className="chip" onClick={()=>switchTab('supplements')}>Suplimente</button>
+          <button className="chip" onClick={()=>switchTab('labs')}>Analize</button>
+        </div>}
+        {failed && <button className="chip" onClick={()=>reloadData()}>Date indisponibile · Reîncearcă</button>}
+        {readyDate === selectedDate && <div key={selectedDate + quick}>
+        {userProfile.setupPending && <form className="panel mb-4" onSubmit={async e=>{
+          e.preventDefault();
+          const fields = new FormData(e.currentTarget);
+          await handleUpdateUserProfile({ setupPending:false, weightKg:Number(fields.get('kg')),
+            name:String(fields.get('alias')).trim() || 'Utilizator Longevity' });
+        }}>
+          <h2 className="font-bold">Personalizează jurnalul</h2>
+          <p>Ambele câmpuri sunt opționale. Greutatea permite calculul țintei de proteine. Alege separat ce urmărești în Suplimente.</p>
+          <div className="flex flex-wrap gap-2">
+            <input aria-label="Pseudonim" name="alias" placeholder="Pseudonim" maxLength={50} className="bg-slate-950 rounded-lg p-2 w-40"/>
+            <input aria-label="Greutate (kg)" name="kg" type="number" step="0.1" min="30" max="200" placeholder="Greutate (kg)" className="bg-slate-950 rounded-lg p-2 w-40"/>
+            <button className="chip">Continuă</button>
+          </div>
+        </form>}
+        {currentTab === 'today'  && (
+          <TodayTab onPanels={hiddenPanels=>handleUpdateUserProfile({hiddenPanels})} quick={quick} clearQuick={() => setQuick("")}
             selectedDate={selectedDate}
             dailyLog={dailyLog}
             userProfile={userProfile}
@@ -505,14 +579,18 @@ export default function App() {
             longitudinalShifts={longitudinalShifts}
             onUpdateDailyLog={handleUpdateDailyLog}
             onToggleSupplementIntake={handleToggleSupplementIntake}
-            onNavigateToTab={setCurrentTab}
+            onNavigateToTab={tab => switchTab(tab)}
             onUpdateInsightFeedback={handleUpdateInsightFeedback}
             onOpenSettings={() => setIsSettingsOpen(true)}
           />
         )}
 
         {currentTab === 'nutrition' && (
-          <NutritionTab
+          <NutritionTab onRepeat={async entries=>{
+              await db.mealEntries.bulkAdd(entries.map(entry=>({...entry,id:'meal_'+crypto.randomUUID(),
+                date:selectedDate,createdAt:new Date().toISOString()})));
+              await reloadData();
+            }} onFavorites={ids => handleUpdateUserProfile({favoriteFoodIds:ids})} quick={quick} clearQuick={() => setQuick("")}
             selectedDate={selectedDate}
             userProfile={userProfile}
             meals={todayMeals}
@@ -539,7 +617,7 @@ export default function App() {
         )}
 
         {currentTab === 'fitness' && (
-          <FitnessTab
+          <FitnessTab quick={quick} clearQuick={() => setQuick("")}
             selectedDate={selectedDate}
             workouts={workouts}
             measurements={measurements}
@@ -582,22 +660,23 @@ export default function App() {
             onUpdateConsent={granted => handleUpdateUserProfile({ aiConsentGranted: granted })}
           />
         )}
+        </div>}
       </main>
 
       {/* Bottom Tab Bar (Fixed thumb zone) */}
       <BottomTabBar
         currentTab={currentTab}
-        onTabChange={setCurrentTab}
+        onTabChange={tab => switchTab(tab)}
       />
 
       {/* Settings Modal */}
-      <SettingsModal
+      {isSettingsOpen && <SettingsModal
         userProfile={userProfile}
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
         onUpdateProfile={handleUpdateUserProfile}
         onReloadAllData={reloadData}
-      />
+      />}
 
       {/* PWA Install Modal */}
       <PWAInstallModal
@@ -607,3 +686,4 @@ export default function App() {
     </div>
   );
 }
+
