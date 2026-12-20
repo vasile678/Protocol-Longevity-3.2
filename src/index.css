@@ -67,3 +67,22 @@ main .fixed.inset-0 > div { max-height: calc(100dvh - 2rem); overflow-y: auto; o
 .journalGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}
 .journalBox small{color:#b4c6df;display:block;font-size:12px}
 @media(max-width:600px){input,select,textarea{font-size:16px!important}summary{padding:7px 0}.chip{min-height:44px}}
+
+/* Premium accessibility refresh — preserves existing layout and data flows */
+body { font-family: "Plus Jakarta Sans", system-ui, sans-serif; line-height: 1.55; background: radial-gradient(ellipse at 50% 0%, #142b32 0%, #080c14 55%); background-attachment: fixed; }
+main { font-size: 15px; }
+main h1, main h2, main h3 { letter-spacing: -.025em; line-height: 1.3; }
+main h1 { font-weight: 700; }
+.panel, .journalBox { background: linear-gradient(145deg,#142431,#101925); border: 1px solid #304650; border-radius: 20px; padding: clamp(16px,3vw,24px); box-shadow: 0 8px 24px #0002; }
+.panel > * + * { margin-top: 1rem; }
+.journalBox { font-size: 15px; margin-block: 16px; }
+.journalBox summary, .journalBox h3 { color: #b6f5e6; }
+.chip, .journalBox button { min-height: 44px; border-radius: 12px; transition: background-color .15s, border-color .15s; }
+.chip { background: #19333b; border-color: #3a6267; color: #c0f6e8; }
+.chip[aria-pressed=true], .chip[aria-expanded=true], .journalBox button.primary { background: #9de9d4; color: #102b2a; }
+input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid #9de9d4; outline-offset: 3px; }
+.journalBox input:not([type=checkbox]), .journalBox select, .journalBox textarea { min-height: 44px; border-color: #49616c; }
+.journalBox progress { accent-color: #9de9d4; }
+@media (hover:hover) { .chip:hover:not(:disabled), .journalBox button:hover:not(:disabled) { border-color: #9de9d4; filter: brightness(1.12); } }
+@media (max-width:380px) { .journalGrid { grid-template-columns: minmax(0,1fr); } }
+@media (prefers-reduced-motion:reduce) { .chip, .journalBox button { transition: none; } }
