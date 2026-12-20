@@ -529,6 +529,26 @@ export default function App() {
         {failed && <button className="chip" onClick={()=>reloadData()}>Date indisponibile · Reîncearcă</button>}
         {readyDate === selectedDate && <div key={selectedDate + quick}>
         {currentTab==='today'&&!quick&&<>
+<section className="rounded-3xl border border-emerald-900 bg-gradient-to-br from-[#19352e] to-[#101b20] p-5 sm:p-8 mb-5 space-y-4">
+            <p className="text-xs tracking-widest text-emerald-200">LONGEVITY 3.2 · WELLNESS</p>
+            <h1 className="text-3xl font-semibold text-white">Viitorul tău începe astăzi.</h1>
+            <p className="text-slate-300">Descoperă unde ești. Acționează. Urmărește progresul.</p>
+            <div className="grid grid-cols-2 gap-3">
+              <button className="chip text-left" onClick={()=>switchTab('labs')}>Sănătate<br/><small>Analize și biomarkeri</small></button>
+              <button className="chip text-left" onClick={()=>switchTab('fitness','measure')}>Progres<br/><small>Măsurători și mișcare</small></button>
+              <button className="chip text-left" onClick={()=>switchTab('nutrition')}>Protocol<br/><small>Nutriție personală</small></button>
+              <button className="chip text-left" onClick={()=>switchTab('ai')}>Coach<br/><small>Evaluare și recomandări</small></button>
+            </div>
+            <h2 className="text-lg font-semibold">Trei pași pentru astăzi</h2>
+            <div className="grid gap-2">
+              <button className="chip text-left" onClick={()=>switchTab('today','sleep')}>1 · Monitorizează somnul</button>
+              <button className="chip text-left" onClick={()=>switchTab('fitness','workout')}>2 · Fă mișcare potrivită nivelului tău</button>
+              <button className="chip text-left" onClick={()=>switchTab('nutrition','food')}>3 · Înregistrează alimentația</button>
+            </div>
+            <details className="text-sm text-slate-300"><summary>Evaluare biologică și analize opționale</summary><p>Hemoleucogramă completă, glicemie, HbA1c, insulină, profil lipidic, ApoB, hs-CRP, creatinină, eGFR, albumină, ALT, AST, GGT și fosfatază alcalină. Costurile și confirmarea datelor aparțin utilizatorului. Estimarea vârstei fenotipice nu este încă disponibilă.</p><button className="chip mt-2" onClick={()=>switchTab('labs')}>Adaugă analize</button></details>
+            <details className="text-sm text-slate-300"><summary>Dispozitive și confidențialitate</summary><p>Apple Health, Samsung Health, Garmin, Huawei Health, Oura și WHOOP: conectarea automată nu este încă disponibilă. Poți introduce date manual.</p></details>
+            <p className="text-xs text-slate-400">Evaluările sunt informative și orientative, nu diagnostice medicale. Confirmă corectitudinea datelor introduse.</p>
+          </section>
           <Profile p={userProfile} save={handleUpdateUserProfile} items={supplements}/>
           {selectedDate===today&&<Reminder p={userProfile} empty={!dailyLog&&!todayMeals.length&&!intakes.length&&!workouts.some(w=>w.date===today)}/>}
           <Report p={userProfile} save={handleUpdateUserProfile} items={supplements} day={selectedDate} logs={history.logs} meals={allRecentMeals} work={workouts} intakes={history.intakes} reload={reloadData} go={setSelectedDate}/>
